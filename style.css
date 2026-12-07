@@ -59,7 +59,11 @@ details.month > summary {
   padding: 14px 2px; font-size: 16px; font-weight: 700; color: var(--navy);
 }
 details.month > summary::-webkit-details-marker { display: none; }
-details.month > summary .count { margin-left: auto; font-weight: 400; }
+details.month > summary .count { margin-left: auto; font-weight: 400; white-space: nowrap; }
+details.month > summary .mh { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+details.month > summary .msub { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+details.month > summary .tag { font-weight: 400; vertical-align: 2px; }
 details.month > summary::after {
   content: "▼"; font-size: 11px; color: var(--navy); border: 1px solid var(--line); border-radius: 6px;
   padding: 3px 7px; background: var(--card); transition: transform .15s;
@@ -71,6 +75,11 @@ details.card.unei > summary { list-style: none; color: var(--ink); font-size: in
 details.card.unei > summary::-webkit-details-marker { display: none; }
 details.card.unei > summary .ttl::after { content: " ▸"; color: var(--muted); font-weight: 400; }
 details.card.unei[open] > summary .ttl::after { content: " ▾"; }
+/* 月の中のまとまり：開く印は右の回数の横に置く（長い会議名でも改行しないように） */
+details.card.grp > summary .ttl::after, details.card.grp[open] > summary .ttl::after { content: none; }
+details.card.grp > summary .count { white-space: nowrap; }
+details.card.grp > summary .count::after { content: " ▸"; }
+details.card.grp[open] > summary .count::after { content: " ▾"; }
 details.card.unei .card { margin: 8px 0 0; }
 .card .meta { font-size: 12px; color: var(--muted); }
 .card .ttl { font-weight: 700; }

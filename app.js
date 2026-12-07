@@ -564,6 +564,7 @@ function home() {
     <h2>答弁者から見る</h2>
     ${!hasSum ? `<a class="card row" href="#/toben"><span class="ttl">局ごとの答弁</span><span class="count">全文から</span></a>` : SUMMARY_KYOKU.map((k) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}</span>
       <span class="count">${IDX.topics.filter((tp) => tp._kyoku.includes(k)).length}論点</span></a>`).join("")}
+    ${hasSum ? `<a class="card row" href="#/toben"><span class="ttl">ほかの局を見る</span><span class="count">全文から</span></a>` : ""}
     ${hasSum ? `<h2>テーマから見る</h2>
     <div class="chips">${IDX.tags.slice(0, 24).map(([t, n]) => `<a class="chip" href="#/search?tag=${enc(t)}">${esc(t)} ${n}</a>`).join("")}</div>` : ""}
     <h2>最近の会議</h2>
@@ -574,10 +575,10 @@ function home() {
     ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}`;
 }
 
-function meetingRow(m) {
-  const n = m.threads.reduce((s, id) => s + IDX.thread.get(id).topics.length, 0);
+function meetingRow(m, label) {
+  const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
-    <div class="row"><span class="ttl">${esc(m.label)}</span><span class="count">${m.threads.length}件${n ? `・要約${n}` : ""}</span></div>
+    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${m.threads.length}件${n ? `・要約${n}` : ""}</span></div>
     <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
 }
 
@@ -589,7 +590,7 @@ function kaigi(q) {
     .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day);
   let html = `<h1>議会</h1>${nenpyoHTML(q.get("nenpyo") === "1")}<div class="chips">${kinds.map((k) =>
     `<a class="chip ${k === kind ? "on" : ""}" href="#/kaigi?kind=${enc(k)}">${k}</a>`).join("")}</div>`;
-  // 月ごとに分け、見出しをたためるようにする。「すべて」のときは議会運営委員会を月ごとに1つにまとめ、月のいちばん下に置く
+  // 月ごとに分け、見出しをたためるようにする。見出しの下にその月の会議名を小さく出す。「すべて」のときは、2回以上ある会議のまとまりを1つのカードにたたむ
   const months = [];
   for (const m of list) {
     const ym = `${m.year}年${m.month}月`;
@@ -600,21 +601,65 @@ function kaigi(q) {
   if (!MONTH_OPEN.has(key)) MONTH_OPEN.set(key, new Set(months.length ? [months[0].ym] : []));
   const open = MONTH_OPEN.get(key);
   for (const { ym, items } of months) {
-    const unei = kind === "すべて" ? items.filter((m) => m.kind === "議会運営委員会") : [];
-    const rest = items.filter((m) => !unei.includes(m));
+    const groups = meetingGroups(items);
+    const sub = groups.map((g) => g.short).join("・");
+    const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
-      <summary><span>${ym}</span><span class="count">${items.length}件</span></summary>
-      ${rest.map(meetingRow).join("")}
-      ${unei.length ? (unei.length === 1 ? meetingRow(unei[0]) : `<details class="card unei">
-        <summary><div class="row"><span class="ttl">議会運営委員会</span><span class="count">${unei.length}回</span></div>
-        <div class="meta">${unei.slice().reverse().map((m) => `${m.day}日`).join("・")}（会議の段取りを決める会議）</div></summary>
-        ${unei.map(meetingRow).join("")}</details>`) : ""}
+      <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
+        <span class="msub">${esc(sub)}</span></span><span class="count">${items.length}件</span></summary>
+      ${groups.map((g) => kind !== "すべて" || g.items.length === 1 ? g.items.map(meetingRow).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
     </details>`;
   }
   view.innerHTML = html;
-  view.querySelectorAll("details.month").forEach((d) => d.addEventListener("toggle", () => {
-    d.open ? open.add(d.dataset.ym) : open.delete(d.dataset.ym);
+  view.querySelectorAll("details.month, details.grp").forEach((d) => d.addEventListener("toggle", (e) => {
+    e.stopPropagation();
+    const k = d.dataset.ym || d.dataset.g;
+    d.open ? open.add(k) : open.delete(k);
   }));
+}
+// 月の中の会議を、まとまり（本会議／予算・決算／常任委員会／特別委員会／議会運営委員会）ごとに分ける
+const MEETING_ORDER = ["本会議", "予算・決算", "常任委員会", "特別委員会", "議会運営委員会"];
+function topicCount(m) { return m.threads.reduce((s, id) => s + IDX.thread.get(id).topics.length, 0); }
+function meetingGroups(items) {
+  const by = new Map();
+  for (const m of items) {
+    if (!by.has(m.kind)) by.set(m.kind, []);
+    by.get(m.kind).push(m);
+  }
+  const order = (k) => (MEETING_ORDER.indexOf(k) + 1) || 99;
+  return [...by].sort((a, b) => order(a[0]) - order(b[0])).map(([k, ms]) => {
+    const base = (m) => m.label.replace(/\s*第\d+分科会/, "");
+    const names = [...new Set(ms.map(base))];
+    let title, short;
+    if (k === "本会議" || k === "予算・決算") {
+      title = names.join("・");
+      short = names.map((n) => n.replace(/（.*?）/g, "")).join("・");
+    } else if (k === "常任委員会" || k === "特別委員会") {
+      title = names.length === 1 ? names[0] : k;
+      short = names.length === 1 ? names[0] : `${k}${names.length}つ`;
+    } else { title = short = k; }
+    return { key: k, kind: k, title, short, names, items: ms };
+  });
+}
+function groupCard(g, gid, open) {
+  const ms = g.items;
+  const n = ms.reduce((s, m) => s + topicCount(m), 0);
+  const days = [...new Set(ms.map((m) => m.day))].sort((a, b) => a - b).map((d) => `${d}日`).join("・");
+  let meta = days;
+  if ((g.kind === "常任委員会" || g.kind === "特別委員会") && g.names.length > 1)
+    meta = g.names.map((x) => x.replace(/委員会$/, "")).join("・");
+  else if (g.kind === "議会運営委員会") meta += "（会議の段取りを決める会議）";
+  else if (ms.some((m) => /分科会/.test(m.label))) meta += "（分科会を含む）";
+  return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
+    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${n ? `・要約${n}` : ""}</span></div>
+    <div class="meta">${esc(meta)}</div></summary>
+    ${ms.map((m) => meetingRow(m, shortLabel(m.label, g.title))).join("")}</details>`;
+}
+// まとまりの中では、見出しと同じ部分を省く（例：「決算特別委員会 第3分科会（令和6年度）」→「第3分科会」）
+function shortLabel(label, title) {
+  if (label === title) return label;
+  const base = title.replace(/（.*?）$/, "");
+  return label.startsWith(base) ? label.slice(base.length).replace(/（.*?）$/, "").trim() || label : label;
 }
 const MONTH_OPEN = new Map(); // 開いている月（年と種類ごと。一覧に戻っても同じ形にする）
 
@@ -712,24 +757,24 @@ function member(name) {
 }
 
 function toben() {
-  setTab("toben");
+  setTab("home");
   const ks = [...IDX.kyoku].sort((a, b) =>
     (IDX.topics.length ? SUMMARY_KYOKU.includes(b[0]) - SUMMARY_KYOKU.includes(a[0]) : 0) || b[1].answers - a[1].answers);
-  view.innerHTML = `<h1>答弁者</h1>
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>局ごとの答弁</h1>
     <p class="muted">局ごとの答弁の数です。委員会では課長も答えます。課長がどの局かは、役職名から推定しているものがあります。</p>
     ${ks.map(([k, v]) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}${SUMMARY_KYOKU.includes(k) && IDX.topics.length ? ' <span class="tag">要約あり</span>' : ""}</span>
       <span class="count">答弁${v.answers}回</span></a>`).join("")}`;
 }
 
 function kyoku(name, q) {
-  setTab("toben");
+  setTab("home");
   const k = IDX.kyoku.get(name);
   if (!k) return toben();
   const role = q.get("role") || "";
   const stance = q.get("stance") || "";
   const roles = [...k.roles].sort((a, b) => b[1] - a[1]);
   const link = (r, s) => `#/k/${enc(name)}?role=${enc(r)}&stance=${enc(s)}`;
-  let html = `<a class="back" href="#/toben">‹ 答弁者の一覧</a><h1>${esc(name)}</h1>
+  let html = `<a class="back" href="#/">‹ ホーム</a><h1>${esc(name)}</h1>
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
     ${roles.map(([r, n]) => `<a class="chip ${r === role ? "on" : ""}" href="${link(r, stance)}">${esc(r)} ${n}</a>`).join("")}</div>`;
   if (SUMMARY_KYOKU.includes(name) && IDX.topics.length) {
