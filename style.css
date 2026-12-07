@@ -109,6 +109,12 @@ details.card.unei .card { margin: 8px 0 0; }
 .topic { border-left: 4px solid var(--accent); }
 .topic .qa { margin: 6px 0 0; font-size: 15px; }
 .topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
+/* 答弁書のくわしさの要約 */
+.topic .yoten { color: var(--muted); font-size: 14px; }
+.topic .dsho { margin: 10px 0 0; padding: 10px 12px; background: var(--bg, #f6f5f1); border-radius: 8px; font-size: 15px; line-height: 1.75; }
+.topic .dsho .lbl { font-size: 12px; color: var(--muted); font-weight: 700; margin: 8px 0 2px; }
+.topic .dsho .lbl:first-child { margin-top: 0; }
+.topic .dsho p { margin: 0 0 8px; }
 .promise { font-size: 14px; background: #fff8e6; border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
 .promise::before { content: "予定・約束"; display: block; font-size: 11px; color: #8a5a00; font-weight: 700; }
 

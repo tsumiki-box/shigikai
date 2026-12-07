@@ -546,8 +546,6 @@ function kaiha(name) {
 
 function home() {
   setTab("home");
-  const recent = [...D.meetings].filter((m) => m.threads.length)
-    .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day).slice(0, 5);
   const hasSum = IDX.topics.length > 0;
   view.innerHTML = `
     ${COMMON.years.length > 1 ? `<div class="years">${COMMON.years.map((y) =>
@@ -567,8 +565,6 @@ function home() {
     ${hasSum ? `<a class="card row" href="#/toben"><span class="ttl">ほかの局を見る</span><span class="count">全文から</span></a>` : ""}
     ${hasSum ? `<h2>テーマから見る</h2>
     <div class="chips">${IDX.tags.slice(0, 24).map(([t, n]) => `<a class="chip" href="#/search?tag=${enc(t)}">${esc(t)} ${n}</a>`).join("")}</div>` : ""}
-    <h2>最近の会議</h2>
-    ${recent.map(meetingRow).join("")}
     <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
     要約があるのは、市長・副市長、都市整備局、道路交通局の答弁です（令和7年）。<br>
     2026年12月時点で、常任委員会は令和7年8月まで、特別委員会は5月までしか公開されていません。</p>
@@ -674,6 +670,13 @@ function meeting(id) {
     ${ts.length ? ts.map(threadCard).join("") : `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`}`;
 }
 
+// 答弁書のくわしさの要約（question_full・answer_full）があるときの形：要点 → 質問 → 答弁（段落ごと）
+function fullQA(tp, seen) {
+  const paras = tp.answer_full.split(/\n\s*\n/).map((p) => `<p>${tl(p.trim(), seen)}</p>`).join("");
+  return `<div class="qa yoten"><b>要点</b>${tl(tp.answer, seen)}</div>
+      <div class="dsho"><div class="lbl">質問</div><p>${tl(tp.question_full, seen)}</p>
+      <div class="lbl">答弁（${esc(tp.answerer)}）</div>${paras}</div>`;
+}
 function thread(id, topicN) {
   const t = IDX.thread.get(id);
   if (!t) return home();
@@ -685,8 +688,8 @@ function thread(id, topicN) {
   const topicsHTML = t.topics.map((tp, n) => `
     <div class="card topic" id="tp${n}">
       <div class="row"><span class="ttl">${esc(tp.title)}</span>${stanceBadges(tp.stance)}</div>
-      <div class="qa"><b>質問</b>${tl(tp.question, seen)}</div>
-      <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${tl(tp.answer, seen)}</div>
+      ${tp.answer_full ? fullQA(tp, seen) : `<div class="qa"><b>質問</b>${tl(tp.question, seen)}</div>
+      <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${tl(tp.answer, seen)}</div>`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
       <details ${focus === tp ? "open" : ""}><summary>この論点の発言を読む（${tp.refs.length}件）</summary>
@@ -829,7 +832,7 @@ function search(q) {
 
   let tps = topics;
   if (tag) tps = tps.filter((tp) => (tp.tags || []).includes(tag));
-  if (word) tps = tps.filter((tp) => [tp.title, tp.question, tp.answer, ...(tp.promises || [])].some((s) => s.includes(word)));
+  if (word) tps = tps.filter((tp) => [tp.title, tp.question, tp.answer, tp.question_full || "", tp.answer_full || "", ...(tp.promises || [])].some((s) => s.includes(word)));
   tps = tps.slice().sort(byDateDesc);
 
   const hits = [];
