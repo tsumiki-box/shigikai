@@ -335,8 +335,14 @@ function more(list, render, step = 30, id = "more") {
 
 /* ---------- 画面 ---------- */
 let routeSeq = 0;
+// 画面ごとのスクロール位置（年と画面のアドレスごと）。一覧などに戻ったとき、前に見ていた位置に戻す
+const SCROLL = new Map();
+let lastScrollKey = "";
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 async function route() {
   const seq = ++routeSeq;
+  if (lastScrollKey) SCROLL.set(lastScrollKey, window.scrollY);
+  lastScrollKey = "";
   const { path, q } = params();
   const [p0, p1, p2] = path;
   // リンクに年が入っている画面（会議・やりとり・議案）は、その年に切り替えてから出す
@@ -350,7 +356,11 @@ async function route() {
     }
   } catch (e) { view.innerHTML = `<p class="loading">データを読めませんでした。</p>`; return; }
   if (seq !== routeSeq) return;   // 読み込み中に別の画面へ移った
-  window.scrollTo(0, 0);
+  show(p0, p1, p2, q);
+  lastScrollKey = `${CUR}|${location.hash}`;
+  window.scrollTo(0, SCROLL.get(lastScrollKey) || 0);
+}
+function show(p0, p1, p2, q) {
   if (!p0) return home();
   if (p0 === "kaigi") return kaigi(q);
   if (p0 === "m") return meeting(p1);
