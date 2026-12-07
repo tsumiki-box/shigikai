@@ -373,6 +373,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "gian") return gian(q);
   if (p0 === "gi") return gianItem(p1, p2);
   if (p0 === "kaiha") return kaiha(p1);
+  if (p0 === "iin") return iinkai(p1);
   home();
 }
 
@@ -586,6 +587,8 @@ function kaigi(q) {
     .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day);
   let html = `<h1>議会</h1>${nenpyoHTML(q.get("nenpyo") === "1")}<div class="chips">${kinds.map((k) =>
     `<a class="chip ${k === kind ? "on" : ""}" href="#/kaigi?kind=${enc(k)}">${k}</a>`).join("")}</div>`;
+  if (kind === "特別委員会" && COMMON.themes) html += `<h2>テーマ別に見る</h2>${Object.keys(COMMON.themes).map((n) =>
+    `<a class="card row" href="#/iin/${enc(n)}"><span class="ttl">${esc(n)}</span><span class="count">令和6年から</span></a>`).join("")}<h2>会議の一覧</h2>`;
   // 月ごとに分け、見出しをたためるようにする。見出しの下にその月の会議名を小さく出す。「すべて」のときは、2回以上ある会議のまとまりを1つのカードにたたむ
   const months = [];
   for (const m of list) {
@@ -667,8 +670,44 @@ function meeting(id) {
   view.innerHTML = `<a class="back" href="#/kaigi">‹ 議会の一覧</a>
     <h1>${tl(m.label)}</h1><div class="muted">${date(m)}（${esc(m.no)}）</div>
     ${sessionButton(m)}
-    ${ts.length ? ts.map(threadCard).join("") : `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`}`;
+    ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">令和6年から</span></a>` : ""}
+    ${ts.length ? agendaCards(ts) : `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`}`;
 }
+// 特別委員会は、テーマ（局長の説明で示された議題）ごとの段に分けて並べる。ほかの会議はそのまま
+function agendaCards(ts) {
+  if (!ts.some((t) => t.agenda)) return ts.map(threadCard).join("");
+  let html = "", big = null, small = null;
+  for (const t of ts) {
+    const a = t.agenda || { big: "", small: "" };
+    if (a.big !== big) { html += `<h2 class="agb">${esc(a.big || "（テーマなし）")}</h2>`; big = a.big; small = null; }
+    if (a.small && a.small !== small) { html += `<h3 class="ags">${esc(a.small)}</h3>`; }
+    small = a.small;
+    html += threadCard(t);
+  }
+  return `<p class="note">局長の説明で示されたテーマごとに分けています。各テーマは「市の説明 → その説明への質疑」の順です。</p>${html}`;
+}
+
+// 特別委員会のテーマ別（年をまたいで、同じテーマの会議を古い順に）
+function iinkai(name) {
+  setTab("kaigi");
+  const bigs = COMMON.themes?.[name];
+  if (!bigs) return home();
+  const thLink = ([id, asker, titles]) => `<a class="iin-t" href="#/t/${id}"><b>${asker ? esc(asker) + " 議員" : "市の説明"}</b>${titles.length ? `<span>${titles.map(esc).join("・")}</span>` : ""}</a>`;
+  const entry = (e) => `<div class="card iin-e"><a class="meta" href="#/m/${e.m}">${e.y}年${e.mo}月${e.d}日（${wareki(e.y)}）の会議 ›</a>${e.t.map(thLink).join("")}</div>`;
+  view.innerHTML = `<a class="back" href="#/kaigi?kind=${enc("特別委員会")}">‹ 議会の一覧</a>
+    <h1>${tl(name)}</h1><div class="muted">テーマ別（会議は古い順）</div>
+    <p class="note">テーマは、局長の説明の言葉から読み取ったものです。同じテーマの説明と質疑を、会議をまたいで並べています。</p>
+    ${bigs.map((b, i) => `<details class="month" data-k="${esc(b.big)}"${(IIN_OPEN.get(name) || new Set([bigs[0].big])).has(b.big) ? " open" : ""}><summary><span class="mh"><span>${esc(b.big)}</span>
+      <span class="msub">${b.smalls.reduce((n, s) => n + s.entries.length, 0)}回の会議</span></span></summary>
+      ${b.smalls.map((sm) => `${sm.small ? `<h3 class="ags">${esc(sm.small)}</h3>` : ""}${sm.entries.map(entry).join("")}`).join("")}
+    </details>`).join("")}`;
+  if (!IIN_OPEN.has(name)) IIN_OPEN.set(name, new Set([bigs[0].big]));
+  const open = IIN_OPEN.get(name);
+  view.querySelectorAll("details.month").forEach((d) => d.addEventListener("toggle", () => {
+    d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
+  }));
+}
+const IIN_OPEN = new Map(); // テーマ別の画面で開いているテーマ（戻っても同じ形にする）
 
 // 答弁書のくわしさの要約（question_full・answer_full）があるときの形：要点 → 質問 → 答弁（段落ごと）
 function fullQA(tp, seen) {

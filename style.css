@@ -183,3 +183,11 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .nenpyo table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 14px; }
 .nenpyo th { text-align: left; vertical-align: top; white-space: nowrap; color: var(--navy); padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
 .nenpyo td { padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.6; }
+
+/* 特別委員会のテーマ */
+h2.agb { font-size: 16px; margin: 22px 0 6px; padding-left: 8px; border-left: 4px solid var(--navy); }
+h3.ags { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
+.iin-e .meta { display: block; margin-bottom: 4px; }
+.iin-t { display: block; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); }
+.iin-t b { display: block; font-size: 14px; }
+.iin-t span { display: block; font-size: 13px; color: var(--muted); }
