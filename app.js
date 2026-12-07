@@ -455,21 +455,69 @@ function gian(q) {
     <div class="muted">${esc(s.title)}</div>
     <div class="chips"><a class="chip ${onlySplit ? "" : "on"}" href="${link(s.id, false)}">すべて</a>
       <a class="chip ${onlySplit ? "on" : ""}" href="${link(s.id, true)}">意見が分かれたもの（${nSplit}）</a>
-      <a class="chip" href="#/kaiha">会派から見る</a></div>`;
-  for (const [g, list] of groups) {
-    if (!list.length) continue;
-    html += `<h2>${tl(g)}（${list.length}）</h2>` + list.map(([it, i]) => `
+      <a class="chip" href="#/kaiha">会派から見る</a></div>
+    ${gianFlowHTML()}`;
+  // 種類（予算・条例…）ごとに見出しをたためるようにする。最初はいちばん上だけ開く（意見が分かれたものだけのときは全部開く）
+  const filled = [...groups].filter(([, list]) => list.length);
+  const okey = `${s.id}|${onlySplit ? "split" : "all"}`;
+  if (!GIAN_OPEN.has(okey)) GIAN_OPEN.set(okey, new Set(onlySplit ? filled.map(([g]) => g) : filled.slice(0, 1).map(([g]) => g)));
+  const open = GIAN_OPEN.get(okey);
+  const seen = new Set();
+  for (const [g, list] of filled) {
+    const nSp = list.filter(([it]) => split(it)).length;
+    const sub = onlySplit ? "" : nSp ? `意見が分かれたもの ${nSp}件` : "すべて全会一致";
+    html += `<details class="month" data-k="${esc(g)}"${open.has(g) ? " open" : ""}>
+      <summary><span class="mh"><span>${tl(g, seen)}</span>${sub ? `<span class="msub">${sub}</span>` : ""}</span><span class="count">${list.length}件</span></summary>`
+      + list.map(([it, i]) => `
       <a class="card" href="#/gi/${enc(s.id)}/${i}">
         <div class="row"><span class="meta">${esc(gianNo(it))}${it.date ? "・" + it.date.slice(5).replace("-", "/") + "議決" : ""}</span>${resultBadge(it.result)}</div>
         <div class="ttl">${esc(it.title)}</div>
         ${it.desc ? `<div class="desc">${esc(it.desc)}</div>` : ""}
         <div class="meta">${it.parts ? "会計ごとに賛否が分かれています" : againstText(it.votes, s.kaiha)}${(it.amendments || []).length ? "・修正案あり" : ""}</div>
-      </a>`).join("");
+      </a>`).join("") + `</details>`;
   }
   if (!onlySplit && others.length) html += `<details><summary>採決のない${tl("報告")}・選挙など（${others.length}）</summary>${others.map(([it]) =>
     `<div class="card"><div class="meta">${esc(gianNo(it))}</div><div>${esc(it.title)}</div><div class="meta">${esc(it.result)}</div></div>`).join("")}</details>`;
   html += `<p class="note">出どころ：<a href="${esc(s.url)}" target="_blank" rel="noopener">市議会「会議結果」</a>と、会派ごとの賛否のPDF${s.pdfs.map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener">[${k + 1}]</a>`).join("")}。賛否はPDFから機械で読み取ったものです。大事なときは元のPDFで確かめてください。</p>`;
   view.innerHTML = html;
+  view.querySelectorAll("details.month").forEach((d) => d.addEventListener("toggle", () => {
+    d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
+  }));
+}
+const GIAN_OPEN = new Map(); // 開いている種類（議会と「すべて／意見が分かれたもの」ごと。議案を開いて戻っても同じ形にする）
+
+// 議案タブの上の「議案はどう決まる？」（ふだんはたたんでおく）。根拠は会議規則35条・84条と会議録
+function gianFlowHTML() {
+  const seen = new Set();
+  const steps = [
+    ["出す", "市長（または議員）が議案を出す。定例会・臨時会の初日の本会議で、市長が中身を説明する。"],
+    ["預ける", "本会議での質疑のあと、議長が担当の常任委員会に付託する。翌年度の予算は予算特別委員会に付託する。"],
+    ["調べる", "委員会でくわしく質問し、委員会として「可決すべき」などの結論を出す。"],
+    ["決める", "最終日の本会議で、委員長報告 → 討論 → 採決。可決・否決が決まるのはここ。"],
+  ];
+  return `<details class="nenpyo"><summary>議案はどう決まる？</summary>
+    <table>${steps.map(([h, t], i) => `<tr><th>${i + 1}. ${h}</th><td>${tl(t, seen)}</td></tr>`).join("")}</table>
+    <p class="muted">議案が出されて決まるのは、定例会と臨時会（どちらも本会議）だけです。委員会は本会議から議案を預かって調べる場で、委員会だけで可決・否決が決まることはありません。
+    閉会中の常任委員会やテーマごとの特別委員会は、主に市の報告を聞いて質問する場です。決算は、決算特別委員会で審査したあと、次の臨時会で認定します。
+    下線の言葉は、押すと説明が出ます。</p>
+    <p class="muted">根拠：<a href="${esc(COMMON.yougo?.links?.["会議規則"] || "#")}" target="_blank" rel="noopener">広島市議会会議規則</a>35条・84条、令和6・7年の会議録。</p></details>`;
+}
+
+// 委員会の画面の上に、その会議と議案の関係を一言出す
+function meetingRole(m) {
+  let t = "";
+  if (m.kind === "常任委員会") {
+    t = sessionOf(m)
+      ? "この委員会は、本会議から付託された議案をくわしく調べる場です。可決・否決は、そのあとの本会議で決まります。"
+      : "会期の外に開かれる委員会で、議案の審査はありません。主に市の報告を聞いて質問する場です。";
+  } else if (m.kind === "特別委員会") {
+    t = "テーマごとに、主に市の報告を聞いて質問する場です。議案を決めるのは本会議です。";
+  } else if (m.kind === "予算・決算") {
+    t = /決算/.test(m.label)
+      ? "前の年度の決算を調べる場です。委員会の結論のあと、次の臨時会（本会議）で決算を認定します。"
+      : "翌年度の予算などを調べる場です。委員会で採決したあと、本会議で議決して決まります。";
+  }
+  return t ? `<p class="note">${tl(t)}</p>` : "";
 }
 
 const DESC_SRC = {
@@ -669,6 +717,7 @@ function meeting(id) {
   const ts = m.threads.map((x) => IDX.thread.get(x));
   view.innerHTML = `<a class="back" href="#/kaigi">‹ 議会の一覧</a>
     <h1>${tl(m.label)}</h1><div class="muted">${date(m)}（${esc(m.no)}）</div>
+    ${meetingRole(m)}
     ${sessionButton(m)}
     ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">令和6年から</span></a>` : ""}
     ${ts.length ? agendaCards(ts) : `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`}`;
