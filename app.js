@@ -604,20 +604,43 @@ function home() {
       <input name="q" type="search" placeholder="言葉で探す（例：アストラム、バス、宇賀大橋）">
       <button>検索</button>
     </form>
-    ${(D.giketsu || []).length ? `<h2>議案と議決結果</h2>
-    <a class="card row" href="#/gian?f=split"><span class="ttl">意見が分かれた議案</span><span class="count">会派ごとの賛否</span></a>
-    <a class="card row" href="#/kaiha"><span class="ttl">会派から見る</span><span class="count">反対した議案</span></a>` : ""}
+    <div class="chips">${HOME_WORDS.map((w) => `<a class="chip" href="#/search?q=${enc(w)}">${esc(w)}</a>`).join("")}</div>
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
-    <h2>答弁者から見る</h2>
-    ${!hasSum ? `<a class="card row" href="#/toben"><span class="ttl">局ごとの答弁</span><span class="count">全文から</span></a>` : SUMMARY_KYOKU.map((k) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}</span>
-      <span class="count">${IDX.topics.filter((tp) => tp._kyoku.includes(k)).length}論点</span></a>`).join("")}
-    ${hasSum ? `<a class="card row" href="#/toben"><span class="ttl">ほかの局を見る</span><span class="count">全文から</span></a>` : ""}
-    ${hasSum ? `<h2>テーマから見る</h2>
-    <div class="chips">${IDX.tags.slice(0, 24).map(([t, n]) => `<a class="chip" href="#/search?tag=${enc(t)}">${esc(t)} ${n}</a>`).join("")}</div>` : ""}
+    <h2>議員から探す</h2>
+    <form class="search" onsubmit="return goMember(this.n.value)">
+      <input name="n" list="giinNames" placeholder="議員の名前・よみ（例：ながた）" autocomplete="off">
+      <button>開く</button>
+    </form>
+    <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
+    <a class="card row" href="#/giin"><span class="ttl">議員の一覧</span><span class="count">区別・会派別</span></a>
+    ${latestCard()}
+    <h2>局ごとに見る</h2>
+    <div class="chips">${hasSum ? SUMMARY_KYOKU.filter((k) => k !== "都市整備局").map((k) => `<a class="chip" href="#/k/${enc(k)}">${esc(k)}</a>`).join("") : ""}
+      <a class="chip" href="#/toben">${hasSum ? "ほかの局" : "局ごとの答弁"}</a></div>
     <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
     要約があるのは、市長・副市長、都市整備局、道路交通局の答弁です（令和7年）。<br>
     2026年12月時点で、常任委員会は令和7年8月まで、特別委員会は5月までしか公開されていません。</p>
     ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}`;
+}
+
+// ホームの検索の下に並べる言葉（道路交通局の答弁でよく出るもの。全文を探すので、要約のない年でも使える）
+const HOME_WORDS = ["アストラム", "バス", "路面電車", "自転車", "渋滞", "交通安全", "高速道路", "広島駅", "西風新都", "駐車場", "タクシー", "橋"];
+// 名前（またはよみ）から議員の画面を開く。1人に決まらないときは議員の一覧へ
+function goMember(v) {
+  const s = v.trim().replace(/\s/g, "");
+  if (!s) { location.hash = "#/giin"; return false; }
+  const all = [...IDX.meibo.values(), ...[...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n)).map((n) => ({ name: n }))];
+  const hit = all.filter((g) => g.name === s).concat(all.filter((g) => g.name !== s && (g.name.includes(s) || (g.yomi || "").replace(/\s/g, "").includes(s))));
+  location.hash = hit.length >= 1 && (hit[0].name === s || hit.length === 1) ? `#/g/${enc(hit[0].name)}` : "#/giin";
+  return false;
+}
+// いちばん新しい月の会議へ（議会タブはいちばん新しい月を開いて見せる）
+function latestCard() {
+  const m = [...D.meetings].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)[0];
+  if (!m) return "";
+  const names = meetingGroups(D.meetings.filter((x) => x.year === m.year && x.month === m.month)).map((g) => g.short).join("・");
+  return `<h2>いちばん新しい議会</h2>
+    <a class="card" href="#/kaigi"><div class="row"><span class="ttl">${m.year}年${m.month}月の会議 ›</span></div><div class="meta">${esc(names)}</div></a>`;
 }
 
 function meetingRow(m, label) {
