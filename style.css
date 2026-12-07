@@ -1,0 +1,170 @@
+:root {
+  --ink: #1d2830;
+  --muted: #667480;
+  --line: #e2e6e9;
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --navy: #1f3a4d;
+  --accent: #2f7d6d;
+  --accent-soft: #e3f1ed;
+  --q: #f1f4f7;
+  --a: #fbf7ec;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  padding-bottom: calc(68px + env(safe-area-inset-bottom));
+}
+a { color: var(--accent); text-decoration: none; }
+button, input, select { font: inherit; }
+
+.top {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--navy); color: #fff;
+  padding: 10px 16px calc(10px) ; display: flex; align-items: baseline; gap: 10px;
+}
+.brand { color: #fff; font-weight: 700; letter-spacing: .04em; }
+.top .sub { font-size: 12px; opacity: .75; }
+
+main { max-width: 760px; margin: 0 auto; padding: 12px 14px 24px; }
+h1 { font-size: 20px; margin: 8px 0 4px; }
+h2 { font-size: 16px; margin: 22px 0 8px; color: var(--navy); }
+.muted { color: var(--muted); font-size: 13px; }
+.loading { text-align: center; color: var(--muted); margin-top: 40px; }
+
+.tabs {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
+  display: flex; background: #fff; border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs[hidden] { display: none; }
+.tabs a {
+  flex: 1; text-align: center; color: var(--muted); font-size: 11px; padding: 6px 0 8px; line-height: 1.3;
+}
+.tabs a .i { display: block; font-size: 20px; }
+.tabs a.on { color: var(--navy); font-weight: 700; }
+
+.card {
+  display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin: 8px 0; color: var(--ink);
+}
+a.card:active { background: #f0f3f4; }
+/* 議会タブ：月ごとにたためる見出し */
+details.month { margin: 0; border-bottom: 1px solid var(--line); }
+details.month > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px;
+  padding: 14px 2px; font-size: 16px; font-weight: 700; color: var(--navy);
+}
+details.month > summary::-webkit-details-marker { display: none; }
+details.month > summary .count { margin-left: auto; font-weight: 400; }
+details.month > summary::after {
+  content: "▼"; font-size: 11px; color: var(--navy); border: 1px solid var(--line); border-radius: 6px;
+  padding: 3px 7px; background: var(--card); transition: transform .15s;
+}
+details.month[open] > summary::after { transform: rotate(180deg); }
+details.month[open] { padding-bottom: 8px; }
+/* 議会運営委員会を1つにまとめたカード */
+details.card.unei > summary { list-style: none; color: var(--ink); font-size: inherit; }
+details.card.unei > summary::-webkit-details-marker { display: none; }
+details.card.unei > summary .ttl::after { content: " ▸"; color: var(--muted); font-weight: 400; }
+details.card.unei[open] > summary .ttl::after { content: " ▾"; }
+details.card.unei .card { margin: 8px 0 0; }
+.card .meta { font-size: 12px; color: var(--muted); }
+.card .ttl { font-weight: 700; }
+.card .desc { font-size: 0.9em; margin: 2px 0 4px; line-height: 1.5; }
+.card.sess { border: 2px solid var(--accent); background: var(--accent-soft); }
+.card.sess .ttl { color: #23584d; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chip {
+  display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+}
+.chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: #23584d; }
+
+.stance { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+.st-実施する { background: #dff3e4; color: #1e6b35; }
+.st-進める { background: #e1ecfb; color: #234f8a; }
+.st-検討する { background: #fdf0d5; color: #8a5a00; }
+.st-注視する { background: #e9edf2; color: #4a5a6a; }
+.st-困難 { background: #fbe3e1; color: #9a2b22; }
+.st-説明 { background: #eeeeee; color: #555; }
+.st-答えを控える { background: #ece6f3; color: #5b4580; }
+
+.topic { border-left: 4px solid var(--accent); }
+.topic .qa { margin: 6px 0 0; font-size: 15px; }
+.topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
+.promise { font-size: 14px; background: #fff8e6; border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+.promise::before { content: "予定・約束"; display: block; font-size: 11px; color: #8a5a00; font-weight: 700; }
+
+.speech { border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 15px; white-space: pre-wrap; }
+.speech.q { background: var(--q); }
+.speech.a { background: var(--a); }
+.speech .who { display: block; font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 2px; white-space: normal; }
+.speech.hl { outline: 2px solid var(--accent); }
+mark { background: #ffe58a; padding: 0 1px; }
+
+details { margin: 8px 0; }
+summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+
+.search { display: flex; gap: 6px; margin: 8px 0; }
+.search input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.search button, .lock button {
+  padding: 10px 16px; border: 0; border-radius: 10px; background: var(--navy); color: #fff; font-weight: 700;
+}
+.note { font-size: 13px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; }
+.back { display: inline-block; font-size: 14px; margin: 4px 0; }
+
+.lock { max-width: 360px; margin: 48px auto; text-align: center; }
+.lock input[type=password] { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; margin: 12px 0 8px; }
+.lock .check { display: block; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+.lock button { width: 100%; }
+.err { color: #9a2b22; }
+.more { display: block; width: 100%; padding: 10px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--accent); }
+
+/* 年の切り替え */
+.top .yearsel { margin-left: auto; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12); color: #fff; }
+.top .yearsel option { color: #222; }
+.years { display: flex; gap: 8px; margin: 4px 0 10px; }
+.years .yr { flex: 1; padding: 10px 6px; border-radius: var(--radius); border: 1px solid var(--line); background: #fff;
+  color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.years .yr small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.years .yr.on { border: 2px solid var(--accent); background: var(--accent-soft); color: #23584d; }
+.yearh { font-size: 18px; margin: 6px 0 10px; }
+
+/* 用語集：タップできる言葉と、下からせり上がる説明 */
+.term { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline dotted var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.term:active { background: var(--accent-soft); }
+#yg[hidden] { display: none; }
+#yg .yg-back { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; }
+#yg .yg-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-width: 760px; margin: 0 auto;
+  max-height: 78vh; display: flex; flex-direction: column; background: var(--card); border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 20px rgba(0,0,0,.15); transform: translateY(100%); transition: transform .2s ease-out; }
+#yg.open .yg-back { opacity: 1; }
+#yg.open .yg-sheet { transform: translateY(0); }
+#yg .yg-sheet::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+#yg .yg-close { position: absolute; top: 6px; right: 8px; width: 40px; height: 40px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+#yg .yg-body { overflow-y: auto; padding: 4px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; }
+#yg h2 { margin: 6px 40px 8px 0; font-size: 20px; }
+#yg h3 { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
+#yg p { margin: 6px 0; }
+#yg .yg-short { font-weight: 700; }
+#yg .yg-tatoe { background: var(--a); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+#yg .yg-tatoe b { display: block; font-size: 11px; color: #8a5a00; }
+#yg .yg-src { margin-top: 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+#yg .yg-src b { display: block; }
+
+/* 議会の1年の流れ */
+.nenpyo { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0 12px; }
+.nenpyo summary { font-weight: 700; font-size: 15px; }
+.nenpyo table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 14px; }
+.nenpyo th { text-align: left; vertical-align: top; white-space: nowrap; color: var(--navy); padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
+.nenpyo td { padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.6; }

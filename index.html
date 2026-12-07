@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f3a4d">
+<title>市議会 答弁ノート</title>
+<link rel="stylesheet" href="style.css?v=20261207g">
+</head>
+<body>
+<header class="top">
+  <a href="#/" class="brand">市議会 答弁ノート</a>
+  <select id="yearSel" class="yearsel" aria-label="年を選ぶ" hidden></select>
+</header>
+
+<main id="view">
+  <section class="lock" id="lock" hidden>
+    <h1>合言葉を入れてください</h1>
+    <p class="muted">このページは関係者だけが見られるようにしています。</p>
+    <form id="lockForm">
+      <input type="password" id="pass" autocomplete="current-password" placeholder="合言葉" required>
+      <label class="check"><input type="checkbox" id="remember" checked> この端末で覚える</label>
+      <button type="submit">ひらく</button>
+      <p class="err" id="lockErr" hidden>合言葉がちがうようです。</p>
+    </form>
+  </section>
+  <p class="loading" id="loading">読み込み中…</p>
+</main>
+
+<nav class="tabs" id="tabs" hidden>
+  <a href="#/" data-tab="home"><span class="i">⌂</span>ホーム</a>
+  <a href="#/kaigi" data-tab="kaigi"><span class="i">▤</span>議会</a>
+  <a href="#/gian" data-tab="gian"><span class="i">✓</span>議案</a>
+  <a href="#/giin" data-tab="giin"><span class="i">◉</span>議員</a>
+  <a href="#/toben" data-tab="toben"><span class="i">◎</span>答弁者</a>
+  <a href="#/search" data-tab="search"><span class="i">⌕</span>検索</a>
+</nav>
+<script src="app.js?v=20261207g"></script>
+</body>
+</html>
