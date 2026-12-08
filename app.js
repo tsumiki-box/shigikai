@@ -5,6 +5,20 @@
  */
 "use strict";
 
+// 戻るボタン（.back）を上の帯のすぐ下に固定するため、帯の高さを CSS に渡す
+(function watchTopHeight() {
+  const set = () => {
+    const top = document.querySelector(".top");
+    if (top) document.documentElement.style.setProperty("--top-h", top.offsetHeight + "px");
+  };
+  if (window.ResizeObserver) {
+    const start = () => { const t = document.querySelector(".top"); if (t) new ResizeObserver(set).observe(t); set(); };
+    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", start) : start();
+  } else {
+    window.addEventListener("resize", set); window.addEventListener("load", set);
+  }
+})();
+
 const SUMMARY_KYOKU = ["市長・副市長", "都市整備局", "道路交通局"];
 const STANCES = ["実施する", "進める", "検討する", "注視する", "困難", "説明", "答えを控える"];
 const KEY_STORE = "gikai-note-key";
