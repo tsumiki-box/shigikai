@@ -178,14 +178,14 @@ function initYougo() {
     .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   YG = { byWord, re: new RegExp(words.join("|"), "g") };
   const sheet = document.createElement("div");
-  sheet.id = "yg";
+  sheet.id = "yg"; sheet.className = "sheet";
   sheet.hidden = true;
   sheet.innerHTML = `<div class="yg-back"></div><section class="yg-sheet" role="dialog" aria-modal="true" aria-labelledby="ygTitle">
     <button class="yg-close" type="button" aria-label="閉じる">×</button><div class="yg-body"></div></section>`;
   document.body.append(sheet);
   sheet.querySelector(".yg-back").onclick = closeTerm;
   sheet.querySelector(".yg-close").onclick = closeTerm;
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTerm(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeTerm(); closeFav(); } });
   // 言葉のボタンは、どの画面のものもここで受ける（details の見出しの中でも開け閉めさせない）
   document.addEventListener("click", (e) => {
     const b = e.target.closest(".term");
@@ -257,15 +257,53 @@ function stanceBadges(stance) {
     return `<span class="stance st-${base}">${esc(s.trim())}</span>`;
   }).join(" ");
 }
+/* ---------- 検索の言葉 ----------
+ * 会議録の英数字は全角（ＩＣＯＣＡ、ＭＯＢＩＲＹ　ＤＡＹＳ）。全角・半角、大文字・小文字の違いをそろえてから探す。
+ * fold は文字数を変えない（見つかった位置をそのまま元の文に使えるように）。
+ */
+const fold = (s) => String(s ?? "")
+  .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+  .replace(/　/g, " ")
+  .replace(/[A-Z]/g, (c) => c.toLowerCase());
+// 言いかえ（同じものの別の書き方）。どれか1つで探すと、組の全部を探す。足すときはここに1行足す
+const SEARCH_ALIASES = [
+  ["ICOCA", "イコカ"],
+  ["MOBIRY DAYS", "MOBIRYDAYS", "モビリーデイズ", "モビリデイズ", "モビリーデーズ"],
+  ["PASPY", "パスピー"],
+  ["Suica", "スイカ"],
+];
+const ALIAS_MAP = new Map();
+for (const g of SEARCH_ALIASES) for (const w of g) ALIAS_MAP.set(fold(w), g);
+// 探す言葉（そろえた形）の一覧。言いかえがあれば、組の全部
+function searchTerms(q) {
+  const f = fold(q).trim();
+  if (!f) return [];
+  const g = ALIAS_MAP.get(f);
+  return g ? [...new Set(g.map(fold))] : [f];
+}
+function aliasesOf(q) { const g = ALIAS_MAP.get(fold(q).trim()); return g ? g.filter((w) => fold(w) !== fold(q).trim()) : []; }
+// 文の中で見つかった所 [始め, 終わり] の一覧
+function findRanges(text, terms) {
+  const f = fold(text), out = [];
+  for (const t of terms) for (let i = f.indexOf(t); i >= 0; i = f.indexOf(t, i + t.length)) out.push([i, i + t.length]);
+  out.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const r of out) { const L = merged[merged.length - 1]; if (L && r[0] <= L[1]) L[1] = Math.max(L[1], r[1]); else merged.push(r); }
+  return merged;
+}
+function matches(text, terms) { const f = fold(text); return terms.some((t) => f.includes(t)); }
 function hl(text, q) {
-  const t = esc(text);
-  if (!q) return t;
-  return t.split(esc(q)).join(`<mark>${esc(q)}</mark>`);
+  const s = String(text ?? "");
+  const rs = q ? findRanges(s, searchTerms(q)) : [];
+  if (!rs.length) return esc(s);
+  let out = "", last = 0;
+  for (const [a, b] of rs) { out += esc(s.slice(last, a)) + `<mark>${esc(s.slice(a, b))}</mark>`; last = b; }
+  return out + esc(s.slice(last));
 }
 function snippet(text, q, n = 60) {
-  const i = text.indexOf(q);
-  if (i < 0) return esc(text.slice(0, n * 2)) + (text.length > n * 2 ? "…" : "");
-  const s = Math.max(0, i - n), e = Math.min(text.length, i + q.length + n);
+  const r = q ? findRanges(text, searchTerms(q))[0] : null;
+  if (!r) return esc(text.slice(0, n * 2)) + (text.length > n * 2 ? "…" : "");
+  const s = Math.max(0, r[0] - n), e = Math.min(text.length, r[1] + n);
   return (s > 0 ? "…" : "") + hl(text.slice(s, e), q) + (e < text.length ? "…" : "");
 }
 function askerLabel(t) { return t.asker ? `${t.asker} 議員` : "（市の説明・報告）"; }
@@ -305,7 +343,9 @@ function speechHTML(i, opts = {}) {
   const inner = text.length > LONG
     ? `${body(text.slice(0, 220))}…<details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
     : body(text);
-  return `<div class="speech ${i[1] === "◆" ? "q" : "a"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}</span>${inner}</div>`;
+  // 答弁（◎）には★を付けられる（要約のない年・局でも、発言1つを保存できるように）
+  const fk = opts.fav && i[1] === "◎" ? `${opts.fav}~${i[0]}` : "";
+  return `<div class="speech ${i[1] === "◆" ? "q" : "a"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}${fk ? favBtn(fk) : ""}</span>${fk ? favMemoHTML(fk) : ""}${inner}</div>`;
 }
 function params() {
   const h = location.hash.slice(1); const qi = h.indexOf("?");
@@ -364,7 +404,7 @@ function show(p0, p1, p2, q) {
   if (!p0) return home();
   if (p0 === "kaigi") return kaigi(q);
   if (p0 === "m") return meeting(p1);
-  if (p0 === "t") return thread(p1, p2);
+  if (p0 === "t") return thread(p1, p2, q);
   if (p0 === "giin") return giin(q);
   if (p0 === "g") return member(p1);
   if (p0 === "toben") return toben();
@@ -374,6 +414,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "gi") return gianItem(p1, p2);
   if (p0 === "kaiha") return kaiha(p1);
   if (p0 === "iin") return iinkai(p1);
+  if (p0 === "fav") return favPage(p1, q);
   home();
 }
 
@@ -597,6 +638,7 @@ function home() {
   setTab("home");
   const hasSum = IDX.topics.length > 0;
   view.innerHTML = `
+    ${favHomeHTML()}
     ${COMMON.years.length > 1 ? `<div class="years">${COMMON.years.map((y) =>
       `<button class="yr ${y === CUR ? "on" : ""}" onclick="changeYear(${y})">${wareki(y)}<small>${y}年</small></button>`).join("")}</div>` : ""}
     <h1 class="yearh">${wareki(CUR)}（${CUR}年）の議会</h1>
@@ -788,37 +830,49 @@ function fullQA(tp, seen) {
       <div class="dsho"><div class="lbl">質問</div><p>${tl(tp.question_full, seen)}</p>
       <div class="lbl">答弁（${esc(tp.answerer)}）</div>${paras}</div>`;
 }
-function thread(id, topicN) {
+function thread(id, topicN, q) {
   const t = IDX.thread.get(id);
   if (!t) return home();
   const m = IDX.meeting.get(t.meeting);
   const focus = topicN !== undefined ? t.topics[+topicN] : null;
   const refs = new Set(focus ? focus.refs : []);
+  const sq = q ? q.get("s") || "" : "";   // 保存した答弁（発言1つ）から来たときの発言番号
   const seen = new Set();   // 用語のリンクは、この画面で最初の1回だけ
   const metaHTML = `<div class="muted">${date(m)}・${tl(m.label, seen)}</div>`;
   const topicsHTML = t.topics.map((tp, n) => `
     <div class="card topic" id="tp${n}">
-      <div class="row"><span class="ttl">${esc(tp.title)}</span>${stanceBadges(tp.stance)}</div>
+      <div class="row"><span class="ttl">${esc(tp.title)}</span><span class="rt">${stanceBadges(tp.stance)}${favBtn(`${t.id}/${n}`)}</span></div>
+      ${favMemoHTML(`${t.id}/${n}`)}
       ${tp.answer_full ? fullQA(tp, seen) : `<div class="qa"><b>質問</b>${tl(tp.question, seen)}</div>
       <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${tl(tp.answer, seen)}</div>`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
       <details ${focus === tp ? "open" : ""}><summary>この論点の発言を読む（${tp.refs.length}件）</summary>
-        ${t.items.filter((i) => tp.refs.includes(i[0])).map((i) => speechHTML(i)).join("")}
+        ${t.items.filter((i) => tp.refs.includes(i[0])).map((i) => speechHTML(i, { fav: t.id })).join("")}
       </details>
     </div>`).join("");
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : "市の説明・報告"}</h1>
     ${metaHTML}
+    <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
+    ${favMemoHTML(t.id)}
     ${t.topics.length ? `<h2>論点の要約（AI）</h2>${topicsHTML}` :
       (t.type === "説明"
         ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
-    <details ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
-      ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) })).join("")}
+    <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
+      ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id })).join("")}
     </details>`;
   if (focus) document.getElementById("tp" + topicN)?.scrollIntoView();
+  if (sq) {   // その発言のところを開いて見せる（route の位置戻しのあとで動かす）
+    const el = document.getElementById("s" + sq);
+    if (el) {
+      for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+      setTimeout(() => el.scrollIntoView({ block: "start" }), 0);
+    }
+  }
+  favRecent(focus ? `${t.id}/${topicN}` : t.id);
 }
 
 function giin(q) {
@@ -943,14 +997,20 @@ function search(q) {
 
   let tps = topics;
   if (tag) tps = tps.filter((tp) => (tp.tags || []).includes(tag));
-  if (word) tps = tps.filter((tp) => [tp.title, tp.question, tp.answer, tp.question_full || "", tp.answer_full || "", ...(tp.promises || [])].some((s) => s.includes(word)));
+  const terms = searchTerms(word);
+  if (word) tps = tps.filter((tp) => [tp.title, tp.question, tp.answer, tp.question_full || "", tp.answer_full || "", ...(tp.promises || [])].some((s) => matches(s, terms)));
   tps = tps.slice().sort(byDateDesc);
 
   const hits = [];
   if (word) {
-    for (const s of sets) for (const t of s.data.threads) for (const i of t.items) if (i[5].includes(word)) hits.push([t, i]);
+    for (const s of sets) for (const t of s.data.threads) for (const i of t.items) {
+      if (i.fold === undefined) i.fold = fold(i[5]);   // そろえた形を覚えておく（2回目から速く）
+      if (terms.some((x) => i.fold.includes(x))) hits.push([t, i]);
+    }
     hits.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
   }
+  const al = word ? aliasesOf(word) : [];
+  if (word) html += `<p class="muted">全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
   html += `<h2>要約の論点（${tps.length}）</h2><div id="r1"></div>`;
   if (word) html += `<h2>全文の発言（${hits.length}）</h2><p class="muted">要約のない局の答弁も、ここで探せます。</p><div id="r2"></div>`;
   view.innerHTML = html;
@@ -961,6 +1021,310 @@ function search(q) {
     return `<a class="card" href="#/t/${t.id}"><div class="meta">${date(m)}・${esc(m.label)}</div>
       <div class="ttl">${esc(who)}</div><div>${snippet(i[5], word)}</div></a>`;
   }, 20, "m2"));
+}
+
+/* ---------- お気に入り（★）：名前を付けたフォルダに分けて保存 ----------
+ * 保存先はこの端末のブラウザ（localStorage）だけ。サーバーには送らない。
+ * キー：やりとり全体＝"2025-00050"、論点＝"2025-00050/0"、答弁の発言＝"2025-00050~123"
+ * 各項目に、一覧に出すための写し（日付・会議名・見出し・答弁の頭など）も持つ。フォルダの画面で全部の年を読み込まなくてよいように。
+ */
+const FAV_STORE = "gikai-note-fav";
+const RECENT_MAX = 10;
+let FAV = loadFav();
+function loadFav() {
+  try {
+    const f = JSON.parse(localStorage.getItem(FAV_STORE) || "null");
+    if (f && f.v === 1) return { folders: [], items: {}, recent: [], ...f };
+  } catch (e) { /* 壊れていたら空から */ }
+  return { v: 1, folders: [], items: {}, recent: [] };
+}
+function saveFav() {
+  try { localStorage.setItem(FAV_STORE, JSON.stringify(FAV)); }
+  catch (e) { alert("保存できませんでした。ブラウザの保存の空きがないか、プライベートモードの可能性があります。"); }
+}
+function favParse(key) {
+  const m = String(key).match(/^([^/~]+)(?:\/(\d+)|~(\d+))?$/);
+  return m ? { tid: m[1], n: m[2], seq: m[3] } : { tid: key };
+}
+function favHash(key) {
+  const { tid, n, seq } = favParse(key);
+  return n !== undefined ? `#/t/${tid}/${n}` : seq !== undefined ? `#/t/${tid}?s=${seq}` : `#/t/${tid}`;
+}
+// 一覧に出すための写し
+function favSnap(key) {
+  const { tid, n, seq } = favParse(key);
+  const t = IDX.thread.get(tid);
+  if (!t) return null;
+  const m = IDX.meeting.get(t.meeting);
+  const s = { y: m.year, mo: m.month, d: m.day, label: m.label, asker: t.asker || "" };
+  const cut = (x) => String(x || "").trim().replace(/\s+/g, " ").slice(0, 120);
+  if (n !== undefined) {
+    const tp = t.topics[+n];
+    Object.assign(s, { kind: "論点", title: tp.title, who: tp.answerer, stance: tp.stance || "", text: cut(tp.answer) });
+  } else if (seq !== undefined) {
+    const i = t.items.find((x) => String(x[0]) === seq);
+    Object.assign(s, { kind: "答弁", title: `${i[3]}の答弁`, who: `${i[3]}（${i[2]}）`, text: cut(i[5]) });
+  } else {
+    Object.assign(s, { kind: "やりとり全体", title: t.topics.length ? t.topics.map((x) => x.title).join("・") : cut(firstText(t)).slice(0, 40) + "…",
+      who: answerers(t).slice(0, 3).join("、") + (answerers(t).length > 3 ? " ほか" : ""), text: cut(firstText(t)) });
+  }
+  return s;
+}
+const snapDate = (s) => `${wareki(s.y)}${s.mo}月${s.d}日`;
+const snapOrder = (a, b) => (a.s.y - b.s.y) || (a.s.mo - b.s.mo) || (a.s.d - b.s.d) || (a.at - b.at);
+function favFolderName(id) { const f = FAV.folders.find((x) => x.id === id); return f ? f.name : ""; }
+
+// ★のボタン（wide＝やりとり全体の、文字つきのボタン）
+function favBtn(key, wide) {
+  const on = !!FAV.items[key];
+  return `<button type="button" class="favbtn${wide ? " wide" : ""}${on ? " on" : ""}" data-fk="${esc(key)}" ${wide ? 'data-wide="1"' : ""}
+    onclick="favTap('${esc(key)}')" aria-label="保存">${favBtnText(on, wide)}</button>`;
+}
+function favBtnText(on, wide) { return wide ? (on ? "★ やりとり全体を保存済み" : "☆ やりとり全体を保存") : on ? "★" : "☆"; }
+function favMemoHTML(key) {
+  const it = FAV.items[key];
+  return `<div class="favmemo" data-fm="${esc(key)}"${it && it.memo ? "" : " hidden"}>${esc(it ? it.memo : "")}</div>`;
+}
+// 画面を作り直さずに、★とメモの表示だけ今の状態にそろえる
+function refreshFav() {
+  view.querySelectorAll(".favbtn").forEach((b) => {
+    const on = !!FAV.items[b.dataset.fk];
+    b.classList.toggle("on", on);
+    b.textContent = favBtnText(on, !!b.dataset.wide);
+  });
+  view.querySelectorAll(".favmemo[data-fm]").forEach((d) => {
+    const it = FAV.items[d.dataset.fm];
+    d.textContent = it ? it.memo : "";
+    d.hidden = !(it && it.memo);
+  });
+}
+
+// 最近見た答弁（やりとりの画面を開いたときに自動で記録。同じやりとりは1つにまとめる）
+function favRecent(key) {
+  const s = favSnap(key);
+  if (!s) return;
+  const tid = favParse(key).tid;
+  FAV.recent = [{ k: key, s }, ...FAV.recent.filter((r) => favParse(r.k).tid !== tid)].slice(0, RECENT_MAX);
+  saveFav();
+}
+
+/* 保存の欄（下からせり上がる） */
+let FS_KEY = null, FS_NEW = false;
+function favTap(key) {
+  if (!FAV.items[key]) {
+    const s = favSnap(key);
+    if (!s) return;
+    FAV.items[key] = { s, memo: "", f: [], at: Date.now() };
+    saveFav(); refreshFav();
+    openFav(key, true);
+  } else openFav(key, false);
+}
+function ensureFs() {
+  if ($("#fs")) return $("#fs");
+  const box = document.createElement("div");
+  box.id = "fs"; box.className = "sheet"; box.hidden = true;
+  box.innerHTML = `<div class="yg-back"></div><section class="yg-sheet" role="dialog" aria-modal="true" aria-labelledby="fsTitle">
+    <button class="yg-close" type="button" aria-label="閉じる">×</button><div class="yg-body"></div></section>`;
+  document.body.append(box);
+  box.querySelector(".yg-back").onclick = closeFav;
+  box.querySelector(".yg-close").onclick = closeFav;
+  return box;
+}
+function openFav(key, isNew) {
+  FS_KEY = key; FS_NEW = !!isNew;
+  const box = ensureFs();
+  renderFs();
+  box.hidden = false;
+  box.querySelector(".yg-body").scrollTop = 0;
+  requestAnimationFrame(() => box.classList.add("open"));
+}
+function renderFs() {
+  const it = FAV.items[FS_KEY];
+  if (!it) return closeFav();
+  const body = $("#fs .yg-body");
+  body.innerHTML = `<h2 id="fsTitle">${FS_NEW ? "保存しました" : "保存した答弁"}</h2>
+    <div class="fs-what"><div class="meta">${esc(snapDate(it.s))}・${esc(it.s.label)}${it.s.asker ? "・" + esc(it.s.asker) + " 議員" : ""}</div>
+      <b>${esc(it.s.title)}</b><div class="meta">${esc(it.s.kind)}</div></div>
+    <h3>フォルダ（いくつでも選べます）</h3>
+    <div class="chips">${FAV.folders.map((f) => `<button type="button" class="chip ${it.f.includes(f.id) ? "on" : ""}" onclick="favToggleFolder('${f.id}')">${it.f.includes(f.id) ? "✓ " : ""}${esc(f.name)}</button>`).join("")}
+      <button type="button" class="chip add" onclick="favNewFolder(FS_KEY)">＋ 新しいフォルダ</button></div>
+    ${FAV.folders.length ? "" : `<p class="muted">フォルダはまだありません。「＋ 新しいフォルダ」で名前を付けて作れます（例：アストラム延伸）。</p>`}
+    <p class="muted">フォルダを選ばなくても保存されています（「フォルダなし」に入ります）。</p>
+    <h3>一言メモ</h3>
+    <textarea id="fsMemo" rows="2" placeholder="例：前回より一歩踏み込んだ言い方">${esc(it.memo)}</textarea>
+    <div class="fs-btns"><button type="button" class="fs-ok" onclick="closeFav()">閉じる</button>
+      <button type="button" onclick="copyLink(favHash(FS_KEY))">リンクをコピー</button>
+      <button type="button" class="fs-del" onclick="favDelete()">保存をやめる</button></div>`;
+  $("#fsMemo").oninput = (e) => { it.memo = e.target.value; saveFav(); refreshFav(); };
+}
+function closeFav() {
+  const box = $("#fs");
+  if (!box || box.hidden) return;
+  box.classList.remove("open");
+  setTimeout(() => { box.hidden = true; }, 200);
+  refreshFav();
+  if (params().path[0] === "fav") route();   // フォルダの画面にいたら、入れ替えを反映する
+}
+function favToggleFolder(fid) {
+  const it = FAV.items[FS_KEY];
+  it.f = it.f.includes(fid) ? it.f.filter((x) => x !== fid) : [...it.f, fid];
+  saveFav(); renderFs();
+}
+// 新しいフォルダ。key があれば、その答弁を入れる
+function favNewFolder(key) {
+  const name = (prompt("新しいフォルダの名前（例：アストラム延伸）") || "").trim();
+  if (!name) return;
+  let f = FAV.folders.find((x) => x.name === name);
+  if (!f) { f = { id: "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name }; FAV.folders.push(f); }
+  if (key && FAV.items[key] && !FAV.items[key].f.includes(f.id)) FAV.items[key].f.push(f.id);
+  saveFav();
+  if (key) renderFs(); else route();
+}
+function favDelete() {
+  if (!confirm("この答弁の保存をやめますか？（メモも消えます）")) return;
+  delete FAV.items[FS_KEY];
+  saveFav(); closeFav();
+}
+function favRenameFolder(fid) {
+  const f = FAV.folders.find((x) => x.id === fid);
+  const name = (prompt("フォルダの新しい名前", f.name) || "").trim();
+  if (!name || name === f.name) return;
+  if (FAV.folders.some((x) => x.name === name)) { alert("同じ名前のフォルダがあります。"); return; }
+  f.name = name; saveFav(); route();
+}
+function favRemoveFolder(fid) {
+  const f = FAV.folders.find((x) => x.id === fid);
+  if (!confirm(`フォルダ「${f.name}」を消しますか？\n中の答弁は消えません（ほかのフォルダに入っていなければ「フォルダなし」に移ります）。`)) return;
+  FAV.folders = FAV.folders.filter((x) => x.id !== fid);
+  for (const it of Object.values(FAV.items)) it.f = it.f.filter((x) => x !== fid);
+  saveFav(); location.hash = "#/fav";
+}
+
+// リンクをコピー（受け取った人も、開くには合言葉が要る）
+async function copyLink(hash) {
+  const url = location.href.split("#")[0] + hash;
+  try { await navigator.clipboard.writeText(url); toast("リンクをコピーしました"); return; } catch (e) { /* 下へ */ }
+  const ta = document.createElement("textarea");
+  ta.value = url; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+  document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { /* 下へ */ }
+  ta.remove();
+  if (ok) toast("リンクをコピーしました"); else prompt("このリンクをコピーしてください", url);
+}
+function toast(msg) {
+  let t = $("#toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.append(t); }
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+// ホームのいちばん上：保存した答弁と、最近見た答弁
+function favHomeHTML() {
+  const items = Object.values(FAV.items);
+  const n = items.length;
+  const none = items.filter((it) => !it.f.length).length;
+  let h = n ? `<div class="card favhome"><a class="row" href="#/fav"><span class="ttl">★ 保存した答弁（${n}件）</span><span class="count">ひらく ›</span></a>
+      <div class="chips">${FAV.folders.map((f) => `<a class="chip" href="#/fav/${f.id}">${esc(f.name)} ${items.filter((it) => it.f.includes(f.id)).length}</a>`).join("")}
+      ${none ? `<a class="chip" href="#/fav/none">フォルダなし ${none}</a>` : ""}</div>
+      <div class="meta">このスマホのブラウザにだけ保存しています</div></div>`
+    : `<p class="note">答弁の ☆ を押すと、名前を付けたフォルダに分けて保存できます（このスマホの中だけに保存）。</p>`;
+  if (FAV.recent.length) {
+    const row = (r) => `<a class="rc" href="${favHash(r.k)}"><span class="meta">${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
+      <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></a>`;
+    const first = FAV.recent.slice(0, 3), rest = FAV.recent.slice(3);
+    h += `<div class="card recent"><div class="ttl">最近見た答弁</div>${first.map(row).join("")}
+      ${rest.length ? `<details><summary>ほか${rest.length}件</summary>${rest.map(row).join("")}</details>` : ""}</div>`;
+  }
+  return h;
+}
+
+// 保存した答弁の画面（#/fav）と、フォルダの画面（#/fav/フォルダ、all＝すべて、none＝フォルダなし）
+function favPage(fid, q) {
+  setTab("home");
+  const all = Object.entries(FAV.items).map(([k, it]) => ({ k, ...it }));
+  if (!fid) {
+    const none = all.filter((it) => !it.f.length).length;
+    view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>保存した答弁</h1>
+      <p class="note">保存は、このスマホのブラウザの中だけにあります。ほかの端末や職場の人とは共有されません。
+      ブラウザのデータ（履歴・サイトデータ）を消すと、保存も消えます。機種変更の前は、下の「書き出し」でファイルにしておいてください。</p>
+      <a class="card row" href="#/fav/all"><span class="ttl">すべて</span><span class="count">${all.length}件</span></a>
+      <h2>フォルダ</h2>
+      ${FAV.folders.map((f) => `<a class="card row" href="#/fav/${f.id}"><span class="ttl">${esc(f.name)}</span><span class="count">${all.filter((it) => it.f.includes(f.id)).length}件</span></a>`).join("")
+        || `<p class="muted">フォルダはまだありません。答弁の ☆ を押したときにも作れます。</p>`}
+      ${none ? `<a class="card row" href="#/fav/none"><span class="ttl">フォルダなし</span><span class="count">${none}件</span></a>` : ""}
+      <button class="more" onclick="favNewFolder()">＋ 新しいフォルダを作る</button>
+      <h2>書き出し・読み込み</h2>
+      <p class="muted">機種変更のときなどに使います。「書き出し」で保存した答弁・フォルダ・メモを1つのファイルにし、新しいスマホで「読み込み」をします。読み込むと、今ある保存に足されます（消えません）。</p>
+      <div class="fs-btns"><button type="button" onclick="favExport()">書き出し</button><button type="button" onclick="favImport()">読み込み</button></div>`;
+    return;
+  }
+  const folder = FAV.folders.find((f) => f.id === fid);
+  if (fid !== "all" && fid !== "none" && !folder) { location.hash = "#/fav"; return; }
+  const name = folder ? folder.name : fid === "all" ? "すべて" : "フォルダなし";
+  const newFirst = q.get("ord") === "new";
+  const list = all.filter((it) => fid === "all" || (fid === "none" ? !it.f.length : it.f.includes(fid))).sort(snapOrder);
+  if (newFirst) list.reverse();
+  const card = (it) => `<div class="card favcard${it.s.kind === "論点" ? " topic" : ""}">
+    <a class="favlink" href="${favHash(it.k)}">
+      <div class="meta">${esc(snapDate(it.s))}・${esc(it.s.label)}${it.s.asker ? "・" + esc(it.s.asker) + " 議員" : ""}</div>
+      <div class="row"><span class="ttl">${esc(it.s.title)}</span>${it.s.stance ? stanceBadges(it.s.stance) : ""}</div>
+      <div class="meta">${it.s.kind === "答弁" ? "" : esc(it.s.kind) + "・"}答弁：${esc(it.s.who)}</div>
+      <div class="fc-text">${esc(it.s.text)}…</div></a>
+    ${it.memo ? `<div class="favmemo">${esc(it.memo)}</div>` : ""}
+    <div class="fc-ft"><span class="meta">${it.f.map(favFolderName).filter(Boolean).map(esc).join("・") || "フォルダなし"}</span>
+      <button type="button" class="favbtn on" onclick="openFav('${esc(it.k)}')">★ 編集</button></div></div>`;
+  const o = (v) => `#/fav/${fid}${v ? "?ord=new" : ""}`;
+  view.innerHTML = `<a class="back" href="#/fav">‹ 保存した答弁</a>
+    <h1>${esc(name)}</h1>
+    ${folder ? `<div class="chips"><button type="button" class="chip" onclick="favRenameFolder('${fid}')">名前を変える</button>
+      <button type="button" class="chip" onclick="favRemoveFolder('${fid}')">フォルダを消す</button></div>` : ""}
+    <div class="chips"><a class="chip ${newFirst ? "" : "on"}" href="${o(false)}">古い順</a><a class="chip ${newFirst ? "on" : ""}" href="${o(true)}">新しい順</a></div>
+    ${folder && list.length > 1 ? `<p class="muted">同じ話題の答弁を年月の順に並べています。言い回しの移り変わりを比べられます。</p>` : ""}
+    ${list.length ? list.map(card).join("") : `<p class="muted">まだありません。答弁の ☆ を押して、このフォルダを選ぶと入ります。</p>`}`;
+}
+
+// 書き出し（ファイルに保存）・読み込み（今ある保存に足す）
+function favExport() {
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const out = { app: "gikai-note-fav", v: 1, exported: d.toISOString(), folders: FAV.folders, items: FAV.items };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" }));
+  a.download = `toben-note-hozon-${ymd}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function favImport() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".json,application/json";
+  inp.onchange = async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    let d;
+    try { d = JSON.parse(await file.text()); } catch (e) { d = null; }
+    if (!d || d.app !== "gikai-note-fav" || !d.items) { alert("このアプリで書き出したファイルではないようです。"); return; }
+    const idMap = new Map();
+    for (const f of d.folders || []) {
+      let mine = FAV.folders.find((x) => x.name === f.name);
+      if (!mine) { mine = { id: f.id, name: f.name }; if (FAV.folders.some((x) => x.id === f.id)) mine.id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); FAV.folders.push(mine); }
+      idMap.set(f.id, mine.id);
+    }
+    let added = 0;
+    for (const [k, it] of Object.entries(d.items)) {
+      if (!it || !it.s) continue;
+      const fs = (it.f || []).map((x) => idMap.get(x)).filter(Boolean);
+      const cur = FAV.items[k];
+      if (!cur) { FAV.items[k] = { s: it.s, memo: it.memo || "", f: fs, at: it.at || Date.now() }; added++; }
+      else {
+        cur.f = [...new Set([...cur.f, ...fs])];
+        if (it.memo && !cur.memo.includes(it.memo)) cur.memo = cur.memo ? `${cur.memo} ／ ${it.memo}` : it.memo;
+      }
+    }
+    saveFav(); route();
+    alert(`読み込みました（新しく足した答弁 ${added}件）。`);
+  };
+  inp.click();
 }
 
 boot();

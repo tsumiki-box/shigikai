@@ -158,24 +158,24 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .term { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
   text-decoration: underline dotted var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .term:active { background: var(--accent-soft); }
-#yg[hidden] { display: none; }
-#yg .yg-back { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; }
-#yg .yg-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-width: 760px; margin: 0 auto;
+.sheet[hidden] { display: none; }
+.sheet .yg-back { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; }
+.sheet .yg-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-width: 760px; margin: 0 auto;
   max-height: 78vh; display: flex; flex-direction: column; background: var(--card); border-radius: 16px 16px 0 0;
   box-shadow: 0 -4px 20px rgba(0,0,0,.15); transform: translateY(100%); transition: transform .2s ease-out; }
-#yg.open .yg-back { opacity: 1; }
-#yg.open .yg-sheet { transform: translateY(0); }
-#yg .yg-sheet::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
-#yg .yg-close { position: absolute; top: 6px; right: 8px; width: 40px; height: 40px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
-#yg .yg-body { overflow-y: auto; padding: 4px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; }
-#yg h2 { margin: 6px 40px 8px 0; font-size: 20px; }
-#yg h3 { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
-#yg p { margin: 6px 0; }
-#yg .yg-short { font-weight: 700; }
-#yg .yg-tatoe { background: var(--a); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
-#yg .yg-tatoe b { display: block; font-size: 11px; color: #8a5a00; }
-#yg .yg-src { margin-top: 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
-#yg .yg-src b { display: block; }
+.sheet.open .yg-back { opacity: 1; }
+.sheet.open .yg-sheet { transform: translateY(0); }
+.sheet .yg-sheet::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+.sheet .yg-close { position: absolute; top: 6px; right: 8px; width: 40px; height: 40px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+.sheet .yg-body { overflow-y: auto; padding: 4px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; }
+.sheet h2 { margin: 6px 40px 8px 0; font-size: 20px; }
+.sheet h3 { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
+.sheet p { margin: 6px 0; }
+.sheet .yg-short { font-weight: 700; }
+.sheet .yg-tatoe { background: var(--a); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+.sheet .yg-tatoe b { display: block; font-size: 11px; color: #8a5a00; }
+.sheet .yg-src { margin-top: 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.sheet .yg-src b { display: block; }
 
 /* 議会の1年の流れ */
 .nenpyo { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0 12px; }
@@ -191,3 +191,35 @@ h3.ags { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
 .iin-t { display: block; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); }
 .iin-t b { display: block; font-size: 14px; }
 .iin-t span { display: block; font-size: 13px; color: var(--muted); }
+
+/* お気に入り（★） */
+.favbtn { border: 1px solid var(--line); background: #fff; color: #b07d00; border-radius: 8px; font-size: 18px; line-height: 1;
+  padding: 5px 8px; cursor: pointer; flex: none; }
+.favbtn.on { background: #fff6dc; border-color: #f0d68a; }
+.favbtn.wide { font-size: 14px; padding: 7px 12px; font-weight: 700; }
+.speech .who .favbtn { float: right; font-size: 15px; padding: 2px 7px; margin: -2px 0 2px 6px; }
+.row .rt { display: flex; align-items: center; gap: 6px; flex: none; }
+.favbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.favbar .lnk, .fs-btns button { border: 1px solid var(--line); background: #fff; color: var(--accent); border-radius: 8px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
+.favmemo { font-size: 14px; background: #fff6dc; border-radius: 8px; padding: 4px 10px; margin: 6px 0; white-space: pre-wrap; }
+.favmemo::before { content: "メモ　"; font-size: 11px; color: #8a5a00; font-weight: 700; }
+.favhome { border: 2px solid #f0d68a; }
+.favhome > a.row { color: var(--ink); }
+.recent .rc { display: block; padding: 6px 0; border-top: 1px solid var(--line); color: var(--ink); }
+.recent .rc .meta { display: block; }
+.recent .rc-t { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent .ttl { margin-bottom: 2px; }
+.favcard .favlink { display: block; color: var(--ink); }
+.favcard .fc-text { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.favcard .fc-ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.favcard .fc-ft .favbtn { font-size: 13px; }
+.chip.add { color: var(--accent); border-style: dashed; }
+.fs-what { background: var(--bg); border-radius: 8px; padding: 6px 10px; }
+.sheet textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 15px; }
+.fs-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.fs-btns .fs-ok { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+.fs-btns .fs-del { color: #9a2b22; margin-left: auto; }
+#toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  background: rgba(29,40,48,.92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#toast.show { opacity: 1; }
+.speech, .topic { scroll-margin-top: 60px; }
