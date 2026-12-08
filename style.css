@@ -40,7 +40,7 @@ h2 { font-size: 16px; margin: 22px 0 8px; color: var(--navy); }
   display: flex; background: #fff; border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.tabs[hidden] { display: none; }
+.tabs[hidden], .more[hidden] { display: none; }
 .tabs a {
   flex: 1; text-align: center; color: var(--muted); font-size: 11px; padding: 6px 0 8px; line-height: 1.3;
 }
