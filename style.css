@@ -153,12 +153,32 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .top .yearsel { margin-left: auto; font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px;
   border: 1px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12); color: #fff; }
 .top .yearsel option { color: #222; }
-.years { display: flex; gap: 8px; margin: 4px 0 10px; }
-.years .yr { flex: 1; padding: 10px 6px; border-radius: var(--radius); border: 1px solid var(--line); background: #fff;
-  color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
-.years .yr small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
-.years .yr.on { border: 2px solid var(--accent); background: var(--accent-soft); color: #23584d; }
-.yearh { font-size: 18px; margin: 6px 0 10px; }
+
+/* ホーム（2026-12-08 作り直し） */
+.search.big { margin: 10px 0 6px; }
+.search.big input { padding: 13px 14px; font-size: 16px; border: 1.5px solid var(--navy); }
+.search.big button { padding: 13px 18px; }
+.chips.words .xw { display: none; }
+.chips.words.all .xw { display: inline-block; }
+.chips.words.all .mw { display: none; }
+.chip.mw { color: var(--accent); font: inherit; font-size: 13px; }
+.card.cont { color: var(--ink); }
+.cont .cont-b { min-width: 0; display: flex; flex-direction: column; }
+.cont .rc-t { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 88px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 6px; color: var(--ink); text-align: center; }
+.tile:active { background: #f0f3f4; }
+.tile .ti-i { font-size: 24px; line-height: 1.2; }
+.tile .ti-l { font-weight: 700; font-size: 15px; }
+.tile .ti-s { font-size: 12px; color: var(--muted); }
+.more-l { display: block; text-align: right; font-size: 14px; padding: 8px 2px; }
+details.card.about { margin-top: 18px; }
+details.card.about > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--ink); font-size: inherit; }
+details.card.about > summary::-webkit-details-marker { display: none; }
+details.card.about > summary .ttl { white-space: nowrap; }
+details.card.about > summary .count::after { content: " ▸"; }
+details.card.about[open] > summary .count::after { content: " ▾"; }
 
 /* 用語集：タップできる言葉と、下からせり上がる説明 */
 .term { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
@@ -209,9 +229,8 @@ h3.ags { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
 .favbar .lnk, .fs-btns button { border: 1px solid var(--line); background: #fff; color: var(--accent); border-radius: 8px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
 .favmemo { font-size: 14px; background: #fff6dc; border-radius: 8px; padding: 4px 10px; margin: 6px 0; white-space: pre-wrap; }
 .favmemo::before { content: "メモ　"; font-size: 11px; color: #8a5a00; font-weight: 700; }
-.favhome { border: 2px solid #f0d68a; }
-.favhome > a.row { color: var(--ink); }
 .recent .rc { display: block; padding: 6px 0; border-top: 1px solid var(--line); color: var(--ink); }
+.recent .rc:first-child { border-top: 0; padding-top: 0; }
 .recent .rc .meta { display: block; }
 .recent .rc-t { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent .ttl { margin-bottom: 2px; }

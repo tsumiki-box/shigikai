@@ -648,35 +648,44 @@ function kaiha(name) {
       <div class="ttl">${esc(it.title)}</div><div class="meta">${esc(marks.join("、"))}・結果：${esc(it.result)}</div></a>`).join("") || `<p class="muted">ありません。</p>`}`;
 }
 
+// ホーム（2026-12-08 作り直し）：①検索（言葉も議員の名前も1つの欄で）②続きから ③見る（大きいボタン4つ）④このアプリについて（たたむ）
+let ABOUT_OPEN = false;
 function home() {
   setTab("home");
   const hasSum = IDX.topics.length > 0;
+  const nFav = Object.keys(FAV.items).length;
+  const r = FAV.recent[0];
+  const m = latestMeeting();
+  const tile = (href, icon, label, sub) => `<a class="tile" href="${href}"><span class="ti-i">${icon}</span><span class="ti-l">${label}</span>${sub ? `<span class="ti-s">${sub}</span>` : ""}</a>`;
   view.innerHTML = `
-    ${favHomeHTML()}
-    ${COMMON.years.length > 1 ? `<div class="years">${COMMON.years.map((y) =>
-      `<button class="yr ${y === CUR ? "on" : ""}" onclick="changeYear(${y})">${wareki(y)}<small>${y}年</small></button>`).join("")}</div>` : ""}
-    <h1 class="yearh">${wareki(CUR)}（${CUR}年）の議会</h1>
-    <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
-      <input name="q" type="search" placeholder="言葉で探す（例：アストラム、バス、宇賀大橋）">
+    <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
+      <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
       <button>検索</button>
     </form>
-    <div class="chips">${HOME_WORDS.map((w) => `<a class="chip" href="#/search?q=${enc(w)}">${esc(w)}</a>`).join("")}</div>
-    ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
-    ${shurokuHTML()}
-    <h2>議員から探す</h2>
-    <form class="search" onsubmit="return goMember(this.n.value)">
-      <input name="n" list="giinNames" placeholder="議員の名前・よみ（例：ながた）" autocomplete="off">
-      <button>開く</button>
-    </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
-    <a class="card row" href="#/giin"><span class="ttl">議員の一覧</span><span class="count">区別・会派別</span></a>
-    ${latestCard()}
-    <h2>局ごとに見る</h2>
-    <div class="chips">${hasSum ? SUMMARY_KYOKU.filter((k) => k !== "都市整備局").map((k) => `<a class="chip" href="#/k/${enc(k)}">${esc(k)}</a>`).join("") : ""}
-      <a class="chip" href="#/toben">${hasSum ? "ほかの局" : "局ごとの答弁"}</a></div>
-    <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
-    要約があるのは、市長・副市長、都市整備局、道路交通局の答弁です（令和7年）。</p>
-    ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}`;
+    <div class="chips words">${HOME_WORDS.map((w, i) => `<a class="chip${i >= HOME_WORDS_SHOW ? " xw" : ""}" href="#/search?q=${enc(w)}">${esc(w)}</a>`).join("")}
+      <button type="button" class="chip mw" onclick="this.parentNode.classList.add('all')">もっと ›</button></div>
+    ${r || nFav ? `<h2>続きから</h2>
+      ${r ? `<a class="card row cont" href="${favHash(r.k)}"><span class="cont-b"><span class="meta">最近見た・${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
+        <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></span><span class="count">›</span></a>` : ""}
+      <a class="card row" href="#/fav"><span class="ttl">★ 保存した答弁${nFav ? ` ${nFav}件` : ""}</span><span class="count">${FAV.recent.length > 1 ? "最近見たものも ›" : "›"}</span></a>` : ""}
+    <h2>見る</h2>
+    <div class="tiles">
+      ${tile(`#/k/${enc("道路交通局")}`, "🚌", "道路交通局")}
+      ${tile(`#/k/${enc("市長・副市長")}`, "🏛", "市長・副市長")}
+      ${tile("#/giin", "👥", "議員から", "区別・会派別")}
+      ${tile("#/kaigi", "📅", "新しい議会", m ? `${m.year}年${m.month}月` : "")}
+    </div>
+    <a class="more-l" href="#/toben">ほかの局を見る ›</a>
+    <details class="card about" ${ABOUT_OPEN ? "open" : ""} ontoggle="ABOUT_OPEN=this.open">
+      <summary><span class="ttl">このアプリについて</span><span class="count">収録状況・注意など</span></summary>
+      ${shurokuHTML()}
+      ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
+      ${nFav ? "" : `<p class="note">答弁の ☆ を押すと、名前を付けたフォルダに分けて保存できます（このスマホの中だけに保存）。</p>`}
+      <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
+      要約があるのは、市長・副市長と道路交通局の答弁です（令和7年は都市整備局も）。年は右上で切り替えます。</p>
+      ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
+    </details>`;
 }
 
 // 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
@@ -707,22 +716,18 @@ function shurokuHTML() {
 
 // ホームの検索の下に並べる言葉（道路交通局の答弁でよく出るもの。全文を探すので、要約のない年でも使える）
 const HOME_WORDS = ["アストラム", "バス", "路面電車", "自転車", "渋滞", "交通安全", "高速道路", "広島駅", "西風新都", "駐車場", "タクシー", "橋"];
-// 名前（またはよみ）から議員の画面を開く。1人に決まらないときは議員の一覧へ
-function goMember(v) {
+const HOME_WORDS_SHOW = 6;   // はじめに見せる数。残りは「もっと」で出す
+// 検索の言葉に当てはまる議員（名前・よみ）。検索の画面のいちばん上に出す
+function memberHits(v) {
   const s = v.trim().replace(/\s/g, "");
-  if (!s) { location.hash = "#/giin"; return false; }
+  if (s.length < 2) return [];
   const all = [...IDX.meibo.values(), ...[...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n)).map((n) => ({ name: n }))];
-  const hit = all.filter((g) => g.name === s).concat(all.filter((g) => g.name !== s && (g.name.includes(s) || (g.yomi || "").replace(/\s/g, "").includes(s))));
-  location.hash = hit.length >= 1 && (hit[0].name === s || hit.length === 1) ? `#/g/${enc(hit[0].name)}` : "#/giin";
-  return false;
+  const ok = (g) => g.name.replace(/\s/g, "").includes(s) || (g.yomi || "").replace(/\s/g, "").includes(s);
+  return all.filter((g) => g.name === s).concat(all.filter((g) => g.name !== s && ok(g))).slice(0, 5);
 }
-// いちばん新しい月の会議へ（議会タブはいちばん新しい月を開いて見せる）
-function latestCard() {
-  const m = [...D.meetings].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)[0];
-  if (!m) return "";
-  const names = meetingGroups(D.meetings.filter((x) => x.year === m.year && x.month === m.month)).map((g) => g.short).join("・");
-  return `<h2>いちばん新しい議会</h2>
-    <a class="card" href="#/kaigi"><div class="row"><span class="ttl">${m.year}年${m.month}月の会議 ›</span></div><div class="meta">${esc(names)}</div></a>`;
+// いちばん新しい会議（議会タブはいちばん新しい月を開いて見せる）
+function latestMeeting() {
+  return [...D.meetings].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)[0];
 }
 
 function meetingRow(m, label) {
@@ -1063,8 +1068,11 @@ function search(q) {
     }
     hits.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
   }
+  const mh = word ? memberHits(word) : [];
+  if (mh.length) html += `<h2>議員</h2>${mh.map((g) => `<a class="card row" href="#/g/${enc(g.name)}"><span class="ttl">${esc(g.name)} 議員の画面へ</span>
+    <span class="count">${esc([g.kaiha, g.ku].filter(Boolean).join("・"))} ›</span></a>`).join("")}`;
   const al = word ? aliasesOf(word) : [];
-  if (word) html += `<p class="muted">全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
+  if (word) html +=`<p class="muted">全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
   html += `<h2>要約の論点（${tps.length}）</h2><div id="r1"></div>`;
   if (word) html += `<h2>全文の発言（${hits.length}）</h2><p class="muted">要約のない局の答弁も、ここで探せます。</p><div id="r2"></div>`;
   view.innerHTML = html;
@@ -1273,24 +1281,12 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
-// ホームのいちばん上：保存した答弁と、最近見た答弁
-function favHomeHTML() {
-  const items = Object.values(FAV.items);
-  const n = items.length;
-  const none = items.filter((it) => !it.f.length).length;
-  let h = n ? `<div class="card favhome"><a class="row" href="#/fav"><span class="ttl">★ 保存した答弁（${n}件）</span><span class="count">ひらく ›</span></a>
-      <div class="chips">${FAV.folders.map((f) => `<a class="chip" href="#/fav/${f.id}">${esc(f.name)} ${items.filter((it) => it.f.includes(f.id)).length}</a>`).join("")}
-      ${none ? `<a class="chip" href="#/fav/none">フォルダなし ${none}</a>` : ""}</div>
-      <div class="meta">このスマホのブラウザにだけ保存しています</div></div>`
-    : `<p class="note">答弁の ☆ を押すと、名前を付けたフォルダに分けて保存できます（このスマホの中だけに保存）。</p>`;
-  if (FAV.recent.length) {
-    const row = (r) => `<a class="rc" href="${favHash(r.k)}"><span class="meta">${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
-      <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></a>`;
-    const first = FAV.recent.slice(0, 3), rest = FAV.recent.slice(3);
-    h += `<div class="card recent"><div class="ttl">最近見た答弁</div>${first.map(row).join("")}
-      ${rest.length ? `<details><summary>ほか${rest.length}件</summary>${rest.map(row).join("")}</details>` : ""}</div>`;
-  }
-  return h;
+// 最近見た答弁（保存の画面に出す。ホームには1件だけ）
+function recentHTML() {
+  if (!FAV.recent.length) return "";
+  const row = (r) => `<a class="rc" href="${favHash(r.k)}"><span class="meta">${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
+    <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></a>`;
+  return `<h2>最近見た答弁</h2><div class="card recent">${FAV.recent.map(row).join("")}</div>`;
 }
 
 // 保存した答弁の画面（#/fav）と、フォルダの画面（#/fav/フォルダ、all＝すべて、none＝フォルダなし）
@@ -1308,6 +1304,7 @@ function favPage(fid, q) {
         || `<p class="muted">フォルダはまだありません。答弁の ☆ を押したときにも作れます。</p>`}
       ${none ? `<a class="card row" href="#/fav/none"><span class="ttl">フォルダなし</span><span class="count">${none}件</span></a>` : ""}
       <button class="more" onclick="favNewFolder()">＋ 新しいフォルダを作る</button>
+      ${recentHTML()}
       <h2>書き出し・読み込み</h2>
       <p class="muted">機種変更のときなどに使います。「書き出し」で保存した答弁・フォルダ・メモを1つのファイルにし、新しいスマホで「読み込み」をします。読み込むと、今ある保存に足されます（消えません）。</p>
       <div class="fs-btns"><button type="button" onclick="favExport()">書き出し</button><button type="button" onclick="favImport()">読み込み</button></div>`;
