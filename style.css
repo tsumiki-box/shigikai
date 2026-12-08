@@ -223,3 +223,20 @@ h3.ags { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
   background: rgba(29,40,48,.92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 #toast.show { opacity: 1; }
 .speech, .topic { scroll-margin-top: 60px; }
+/* 収録状況（ホーム）と、会議録がまだ入っていない会議（議会タブ） */
+details.card.shuroku > summary { list-style: none; cursor: pointer; }
+details.card.shuroku > summary::-webkit-details-marker { display: none; }
+details.card.shuroku > summary .count::after { content: " ▸"; }
+details.card.shuroku[open] > summary .count::after { content: " ▾"; }
+.shuroku-t { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 6px; }
+.shuroku-t th, .shuroku-t td { padding: 5px 4px; border-top: 1px solid var(--line); text-align: center; vertical-align: top; }
+.shuroku-t th:first-child { text-align: left; font-weight: 400; color: var(--muted); }
+.shuroku-t tr:first-child th { border-top: 0; color: var(--muted); font-weight: 400; }
+.shuroku-t td small { display: block; font-size: 11px; color: var(--muted); }
+.shuroku-t td.yet { color: #8a5a00; }
+.tag.yet { background: #f6ecd6; color: #7a5200; }
+details.month > summary .count small { font-size: 12px; color: #8a5a00; }
+details.card.missg { border-style: dashed; }
+.card.miss { border-style: dashed; background: transparent; }
+.card.miss .ttl { color: var(--muted); }
+.card.miss a.count { color: var(--accent); text-decoration: none; white-space: nowrap; }

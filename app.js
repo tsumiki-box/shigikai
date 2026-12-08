@@ -648,6 +648,7 @@ function home() {
     </form>
     <div class="chips">${HOME_WORDS.map((w) => `<a class="chip" href="#/search?q=${enc(w)}">${esc(w)}</a>`).join("")}</div>
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
+    ${shurokuHTML()}
     <h2>議員から探す</h2>
     <form class="search" onsubmit="return goMember(this.n.value)">
       <input name="n" list="giinNames" placeholder="議員の名前・よみ（例：ながた）" autocomplete="off">
@@ -660,9 +661,34 @@ function home() {
     <div class="chips">${hasSum ? SUMMARY_KYOKU.filter((k) => k !== "都市整備局").map((k) => `<a class="chip" href="#/k/${enc(k)}">${esc(k)}</a>`).join("") : ""}
       <a class="chip" href="#/toben">${hasSum ? "ほかの局" : "局ごとの答弁"}</a></div>
     <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
-    要約があるのは、市長・副市長、都市整備局、道路交通局の答弁です（令和7年）。<br>
-    2026年12月時点で、常任委員会は令和7年8月まで、特別委員会は5月までしか公開されていません。</p>
+    要約があるのは、市長・副市長、都市整備局、道路交通局の答弁です（令和7年）。</p>
     ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}`;
+}
+
+// 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
+const SHUROKU_KINDS = ["本会議", "予算・決算", "常任委員会", "特別委員会"];
+let SHUROKU_OPEN = false;
+function shurokuHTML() {
+  const s = COMMON.shuroku;
+  if (!s || !Object.keys(s.years).length) return "";
+  const ys = Object.keys(s.years).map(Number).sort((a, b) => a - b);
+  const latest = (kind) => {   // 会議録がある、いちばん新しい年と月
+    for (const y of [...ys].reverse()) { const st = s.years[y][kind]; if (st.last) return `${wareki(y)}${st.last[0]}月`; }
+    return "まだ";
+  };
+  const cell = (st) => !st.total ? "－" : st.have === st.total ? "全部"
+    : `${st.last ? `${st.last[0]}月まで` : "まだ"}<small>残り${st.total - st.have}回</small>`;
+  const [bm, bd] = s.built.split("-").slice(1).map(Number);
+  return `<details class="card shuroku" ${SHUROKU_OPEN ? "open" : ""} ontoggle="SHUROKU_OPEN=this.open">
+    <summary><div class="row"><span class="ttl">いつまで入っている？</span><span class="count">${bm}月${bd}日 更新</span></div>
+      <div class="meta">会議録：本会議は${latest("本会議")}まで／常任委員会は${latest("常任委員会")}まで</div></summary>
+    <table class="shuroku-t"><tr><th></th>${ys.map((y) => `<th>${wareki(y).replace("令和", "R").replace("年", "")}</th>`).join("")}</tr>
+      ${SHUROKU_KINDS.map((k) => `<tr><th>${k}</th>${ys.map((y) => `<td class="${s.years[y][k].have === s.years[y][k].total ? "" : "yet"}">${cell(s.years[y][k])}</td>`).join("")}</tr>`).join("")}
+    </table>
+    ${s.gian ? `<p class="meta">議案と賛否：${esc(s.gian.title)}（${+s.gian.date.slice(5, 7)}月${+s.gian.date.slice(8)}日）まで</p>` : ""}
+    <p class="meta">「残り」は、開かれたのに会議録がまだ入っていない回数です。議会タブの各月に「会議録がまだの会議」として出し、録画へのリンクを付けています。
+      委員会の会議録は、市の公開が本会議よりかなり遅れます。議会運営委員会は数に入れていません。</p>
+  </details>`;
 }
 
 // ホームの検索の下に並べる言葉（道路交通局の答弁でよく出るもの。全文を探すので、要約のない年でも使える）
@@ -698,28 +724,32 @@ function kaigi(q) {
   const kind = q.get("kind") || "すべて";
   const list = D.meetings.filter((m) => kind === "すべて" || m.kind === kind)
     .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day);
+  // 開かれたのに会議録がまだ入っていない会議（議会カレンダーから）
+  const miss = (D.mikokai || []).filter((x) => kind === "すべて" || x.kind === kind).map((x) => ({ ...x, year: CUR, miss: true }))
+    .sort((a, b) => b.month - a.month || b.day - a.day);
   let html = `<h1>議会</h1>${nenpyoHTML(q.get("nenpyo") === "1")}<div class="chips">${kinds.map((k) =>
     `<a class="chip ${k === kind ? "on" : ""}" href="#/kaigi?kind=${enc(k)}">${k}</a>`).join("")}</div>`;
   if (kind === "特別委員会" && COMMON.themes) html += `<h2>テーマ別に見る</h2>${Object.keys(COMMON.themes).map((n) =>
     `<a class="card row" href="#/iin/${enc(n)}"><span class="ttl">${esc(n)}</span><span class="count">令和6年から</span></a>`).join("")}<h2>会議の一覧</h2>`;
   // 月ごとに分け、見出しをたためるようにする。見出しの下にその月の会議名を小さく出す。「すべて」のときは、2回以上ある会議のまとまりを1つのカードにたたむ
   const months = [];
-  for (const m of list) {
+  for (const m of [...list, ...miss].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)) {
     const ym = `${m.year}年${m.month}月`;
-    if (!months.length || months[months.length - 1].ym !== ym) months.push({ ym, items: [] });
-    months[months.length - 1].items.push(m);
+    if (!months.length || months[months.length - 1].ym !== ym) months.push({ ym, items: [], miss: [] });
+    months[months.length - 1][m.miss ? "miss" : "items"].push(m);
   }
   const key = `${CUR}|${kind}`;
   if (!MONTH_OPEN.has(key)) MONTH_OPEN.set(key, new Set(months.length ? [months[0].ym] : []));
   const open = MONTH_OPEN.get(key);
-  for (const { ym, items } of months) {
+  for (const { ym, items, miss: ms } of months) {
     const groups = meetingGroups(items);
     const sub = groups.map((g) => g.short).join("・");
     const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
       <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
-        <span class="msub">${esc(sub)}</span></span><span class="count">${items.length}件</span></summary>
+        <span class="msub">${esc(sub || missNames(ms))}</span></span><span class="count">${items.length ? `${items.length}件` : ""}${ms.length ? `<small>${items.length ? "・" : ""}まだ${ms.length}</small>` : ""}</span></summary>
       ${groups.map((g) => kind !== "すべて" || g.items.length === 1 ? g.items.map(meetingRow).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
+      ${ms.length ? missCard(ms, `${ym}|miss`, open, !items.length) : ""}
     </details>`;
   }
   view.innerHTML = html;
@@ -728,6 +758,16 @@ function kaigi(q) {
     const k = d.dataset.ym || d.dataset.g;
     d.open ? open.add(k) : open.delete(k);
   }));
+}
+// 会議録がまだ入っていない会議（議会カレンダーにあって、会議録がないもの）。月の中で1枚のカードにたたむ。会議録のない月は開いて見せる
+function missNames(ms) { return meetingGroups(ms.map((x) => ({ ...x, threads: [] }))).map((g) => g.short).join("・"); }
+function missCard(ms, gid, open, alone) {
+  const rows = [...ms].sort((a, b) => a.day - b.day).map((x) => `<div class="card miss">
+    <div class="row"><span class="ttl">${esc(x.label)}</span>${x.video ? `<a class="count" href="${esc(x.video)}" target="_blank" rel="noopener">録画を見る ›</a>` : ""}</div>
+    <div class="meta">${x.month}月${x.day}日${x.note ? `　${esc(x.note)}` : ""}</div></div>`).join("");
+  return `<details class="card unei grp missg" data-g="${esc(gid)}"${open.has(gid) || alone ? " open" : ""}>
+    <summary><div class="row"><span class="ttl">会議録がまだ入っていない会議</span><span class="count">${ms.length}回</span></div>
+    <div class="meta">${esc(missNames(ms))}。市の公開を待っています（録画は見られます）</div></summary>${rows}</details>`;
 }
 // 月の中の会議を、まとまり（本会議／予算・決算／常任委員会／特別委員会／議会運営委員会）ごとに分ける
 const MEETING_ORDER = ["本会議", "予算・決算", "常任委員会", "特別委員会", "議会運営委員会"];
