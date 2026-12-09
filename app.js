@@ -1244,7 +1244,7 @@ function myCard(x) {
   if (x.tp) {
     const hit = x.mayor ? x.tp.tags.filter((g) => MY.themes.includes(g)) : [];
     return `<a class="card my-i" href="#/t/${x._t.id}/${x.tp._n}"><div class="meta">${date(m)}・${esc(m.label)}</div>
-      <div><span class="who-b ${x.mayor || /(^|、)副?市長/.test(x.tp.answerer) ? "mayor" : ""}">${esc(x.tp.answerer)}</span>${escT(x.tp.title)}</div>
+      <div><span class="who-b ${myRankCls(x)}">${esc(x.tp.answerer)}</span>${escT(x.tp.title)}</div>
       ${hit.length ? `<div class="my-tg">${hit.map((g) => "#" + esc(g)).join(" ")}</div>` : ""}</a>`;
   }
   if (x.kw) {   // 言葉で拾った答弁：日付の行に小さく理由を出し、その言葉のあたりを見せる
@@ -1253,10 +1253,25 @@ function myCard(x) {
     const e = Math.min(s.length, Math.max(k.at, a) + 50);
     const why = `「${escT(k.word)}」${k.others ? `ほか${k.others}つ` : ""}で拾った`;
     return `<a class="card my-i" href="#/t/${x._t.id}?s=${x.i[0]}&kw=1"><div class="meta"><span class="my-nw">${date(m)}・${esc(m.label)}</span><span class="my-kw">・${why}</span></div>
-      <div><span class="who-b ${x.mayor ? "mayor" : ""}">${esc(x.i[3])}</span>${a > 0 && s[a - 1] !== "。" ? "…" : ""}${hlRe(s.slice(a, e).trim(), new RegExp(reEsc(k.word), "g"))}…</div></a>`;
+      <div><span class="who-b ${myRankCls(x)}">${esc(x.i[3])}</span>${a > 0 && s[a - 1] !== "。" ? "…" : ""}${hlRe(s.slice(a, e).trim(), new RegExp(reEsc(k.word), "g"))}…</div></a>`;
   }
   return `<a class="card my-i" href="#/t/${x._t.id}?s=${x.i[0]}"><div class="meta">${date(m)}・${esc(m.label)}</div>
-    <div><span class="who-b">${esc(x.i[3])}</span>${escT(x.i[5].trim().slice(0, 60))}…</div></a>`;
+    <div><span class="who-b ${myRankCls(x)}">${esc(x.i[3])}</span>${escT(x.i[5].trim().slice(0, 60))}…</div></a>`;
+}
+// 役職の高さ（0 市長・副市長／1 局長・局次長など／2 部長／3 課長・所長など）。ラベルの色と「しぼる」ボタンに使う（2026-12-09 本人が案A）
+const MY_RANKS = ["市長", "局長", "部長", "課長"];
+const MY_RANK_CLS = ["mayor", "kyoku", "bu", ""];
+function roleRank(p) { return /^副?市長$/.test(p) ? 0 : /(局長|局次長|参与)$/.test(p) ? 1 : /部長$/.test(p) ? 2 : 3; }
+function myRanks(x) { return x.mayor ? [0] : [...new Set(String(x.tp ? x.tp.answerer : x.i[3]).split("、").map(roleRank))]; }
+function myRankCls(x) { return MY_RANK_CLS[Math.min(...myRanks(x))]; }   // 何人かで答えたときは、いちばん上の役職の色
+let MY_RANK = new Set();   // 「しぼる」で押した役職（このスマホを開いている間だけ）
+function myFilter(list) { return MY_RANK.size ? list.filter((x) => myRanks(x).some((k) => MY_RANK.has(k))) : list; }
+function myRankChips(all, after) {
+  const n = [0, 0, 0, 0];
+  for (const x of all) for (const k of myRanks(x)) n[k]++;
+  const ks = [0, 1, 2, 3].filter((k) => n[k]);
+  if (ks.length < 2) return "";
+  return `<div class="chips my-rk"><span class="meta">しぼる</span>${ks.map((k) => `<button type="button" class="chip ${MY_RANK.has(k) ? "on" : ""}" onclick="MY_RANK.has(${k})?MY_RANK.delete(${k}):MY_RANK.add(${k});${after}">${MY_RANKS[k]}<span class="meta">（${n[k]}）</span></button>`).join("")}</div>`;
 }
 function reEsc(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function myModeChips(after) {
@@ -1272,10 +1287,10 @@ function myNote() {
 function myHomeHTML() {
   if (!MY) return `<h2>局の答弁を見る</h2>
     <a class="card row my-reg" href="#/my/set"><span><span class="ttl">わたしの所属を登録する</span><br><span class="meta">局と役職を選ぶと、関係する答弁がここに並びます</span></span><span class="count">›</span></a>`;
-  const list = myItems();
+  const all = myItems(), list = myFilter(all);
   return `<div class="my-h"><h2>わたしの所属の答弁</h2><a href="#/my/set">変える ›</a></div>
     <div class="meta my-sub">${esc(MY.kyoku)}・${wareki(CUR)}</div>
-    ${myModeChips("home()")}
+    ${myModeChips("home()")}${myRankChips(all, "home()")}
     ${list.length ? list.slice(0, 3).map(myCard).join("") : `<p class="muted">${wareki(CUR)}は、まだありません。</p>`}
     ${list.length > 3 ? `<a class="more-l" href="#/my">ぜんぶ見る（${list.length}件）›</a>` : ""}
     ${myNote()}`;
@@ -1284,9 +1299,9 @@ function myHomeHTML() {
 function myPage() {
   setTab("home");
   if (!MY) return mySet();
-  const list = myItems();
+  const all = myItems(), list = myFilter(all);
   view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><div class="my-h"><h1>わたしの所属の答弁</h1><a href="#/my/set">変える ›</a></div>
-    <div class="meta my-sub">${esc(MY.kyoku)}・${wareki(CUR)}・${list.length}件</div>${myModeChips("myPage()")}${myNote()}<div id="list"></div>`;
+    <div class="meta my-sub">${esc(MY.kyoku)}・${wareki(CUR)}・${list.length}件</div>${myModeChips("myPage()")}${myRankChips(all, "myPage()")}${myNote()}<div id="list"></div>`;
   $("#list").append(more(list, myCard, 25));
 }
 // 登録（#/my/set）。局を変えると、役職とテーマの選び直しになる
