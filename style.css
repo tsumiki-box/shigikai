@@ -265,3 +265,7 @@ details.card.missg { border-style: dashed; }
 .card.miss { border-style: dashed; background: transparent; }
 .card.miss .ttl { color: var(--muted); }
 .card.miss a.count { color: var(--accent); text-decoration: none; white-space: nowrap; }
+/* 議員のプロフィール（2026-12-08） */
+.card.prof .row { font-weight: 700; }
+ul.plist { margin: 2px 0 8px; padding-left: 1.2em; line-height: 1.7; }
+ul.plist .tag { vertical-align: 1px; }

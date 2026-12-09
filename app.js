@@ -975,12 +975,51 @@ function member(name) {
   view.innerHTML = `<a class="back" href="#/giin">‹ 議員の一覧</a>
     <h1>${esc(name)} 議員</h1>
     <div class="muted">${g ? `${esc(g.ku)}・${esc(g.kaiha)}${g.yaku ? "・" + esc(g.yaku) : ""}（${esc(g.yomi)}）` : "今の名簿にはいません"}</div>
+    ${profileHtml(name)}
+    <p class="muted">ここから下は${wareki(CUR)}の分です（右上で年を切り替えられます）。</p>
     ${tps.length ? `<h2>要約のある論点（${tps.length}）</h2>` : ""}
     <div id="tps"></div>
     <h2>質問したやりとり（${ts.length}）</h2>
     <div id="ths"></div>`;
   $("#tps").append(more(tps, (tp) => topicCard(tp, { noAsker: true }), 20, "m1"));
   $("#ths").append(more(ts, threadCard, 20, "m2"));
+}
+
+// 議員のプロフィール（市議会の議員ページ＋会議録から数えたもの。全部の年をまとめる）
+function profileHtml(name) {
+  const P = COMMON.profile;
+  const p = P && P.members[name];
+  if (!p) return "";
+  const role = (s) => s.replace(/（(委員長|副委員長|代表|副代表)）/, ' <span class="tag">$1</span>');
+  const months = (ms) => ms.length === 1 ? `${ms[0]}月` : `${ms[0]}〜${ms[ms.length - 1]}月`;
+  let h = `<div class="card prof">
+    ${p.birth || p.ki ? `<div class="row"><span>${p.birth ? `${esc(p.birth)}生まれ` : ""}</span><span>${p.ki ? `${esc(p.ki)}目` : ""}</span></div>` : ""}
+    ${(p.now || []).length ? `<div class="meta">今の所属</div><ul class="plist">${p.now.map((s) => `<li>${role(esc(s))}</li>`).join("")}</ul>` : ""}
+    ${p.url ? `<a class="meta" href="${esc(p.url)}" target="_blank" rel="noopener">市議会の議員紹介のページ ›</a>` : ""}
+  </div>`;
+  if ((p.rireki || []).length) {
+    const byY = new Map();
+    for (const r of p.rireki) {
+      if (!byY.has(r[0])) byY.set(r[0], []);
+      byY.get(r[0]).push(r);
+    }
+    h += `<details class="card unei"><summary><span class="ttl">これまでの委員会（会議録から）</span></summary>
+      ${[...byY].map(([y, rs]) => `<div class="meta">${wareki(y)}</div><ul class="plist">${rs.map(([, ik, rl, ms]) =>
+        `<li>${esc(ik)}${rl !== "委員" ? ` <span class="tag">${esc(rl)}</span>` : ""} <span class="meta">${months(ms)}</span></li>`).join("")}</ul>`).join("")}
+      <p class="muted">委員会の会議録に出てきた月です。議会運営委員会などは出席者の表から、常任委員会などは表がないため「委員として発言した会議」から出しています。発言しなかった委員会は出ないことがあります。委員は毎年6月ごろに入れ替わります。</p>
+    </details>`;
+  }
+  const nq = p.nq ? Object.entries(p.nq).sort((a, b) => b[0] - a[0]) : [];
+  if (nq.length || (p.kyoku || []).length) {
+    h += `<h2>質問の傾向（${P.years.map(wareki).join("・")}）</h2>
+      ${nq.length ? `<div class="meta">質問したやりとりの数：${nq.map(([y, n]) => `${wareki(+y)} ${n}件`).join("・")}</div>` : ""}
+      ${(p.kyoku || []).length ? `<div class="meta">よく質問した局</div><div class="chips">${p.kyoku.map(([k, n]) =>
+        `<a class="chip" href="#/k/${enc(k)}">${esc(k)} ${n}</a>`).join("")}</div>` : ""}
+      ${(p.words || []).length ? `<div class="meta">よく使う言葉（ほかの議員より多いもの）</div><div class="chips">${p.words.map((w) =>
+        `<a class="chip" href="#/search?q=${enc(w)}&all=1">${esc(w)}</a>`).join("")}</div>` : ""}
+      <p class="muted">会議録の質問を機械で数えたものです（AIの判断ではありません）。言葉は、ほかの議員があまり使わないものを出しています。</p>`;
+  }
+  return h;
 }
 
 function toben() {
