@@ -357,7 +357,7 @@ const LONG = 700;
 function speechHTML(i, opts = {}) {
   const who = i[1] === "◆" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
   const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
-  const body = (s) => (opts.q ? hl(s, opts.q) : escT(s));
+  const body = (s) => (opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
   const inner = text.length > LONG && !opts.whole
     ? `${body(text.slice(0, 220))}…<details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
@@ -722,7 +722,13 @@ function aboutHTML() {
     <h3>入っているもの</h3>
     <ul><li>${span}の会議録の全文（本会議・委員会）</li><li>議案と、会派ごとの賛否</li><li>議員の名簿とプロフィール</li></ul>
     <h3>できること</h3>
-    <ul><li>言葉や議員の名前で探す</li><li>局・役職ごとに答弁を見る</li><li>市長・副市長と道路交通局の答弁は、AIの要約つき</li><li>☆で答弁を保存して、フォルダに分ける</li></ul>
+    <ul><li>言葉や議員の名前で探す</li><li>局・役職ごとに答弁を見る</li><li>市長・副市長と道路交通局の答弁は、AIの要約つき</li><li>☆で答弁を保存して、フォルダに分ける</li><li>わたしの所属を登録して、関係する答弁をホームに並べる</li></ul>
+    <h3>保存したものが消えるとき</h3>
+    <p>保存した答弁・わたしの所属・覚えた合言葉は、このスマホのブラウザの中だけにあります。機種変更をしない限り、ふつうは残ります。ただし、次のときは消えます。</p>
+    <ul><li>ブラウザの「Cookie とサイトデータ」（iPhone は「履歴と Web サイトデータ」）を消したとき。キャッシュだけを消すなら残ります</li>
+      <li>iPhone の Safari で、7日くらい開かない日が続いたとき。<b>ホーム画面に追加したアイコンから開けば消えません</b></li>
+      <li>シークレット（プライベート）モードで開いて、閉じたとき</li></ul>
+    <p>大事な保存は、「保存」タブの「書き出し」でファイルにしておくと安心です。</p>
   </div>`;
 }
 // 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
@@ -962,6 +968,7 @@ function thread(id, topicN, q) {
   const focus = topicN !== undefined ? t.topics[+topicN] : null;
   const refs = new Set(focus ? focus.refs : []);
   const sq = q ? q.get("s") || "" : "";   // 保存した答弁（発言1つ）から来たときの発言番号
+  const kwRe = q && q.get("kw") && MY ? myWordRe(MY.themes) : null;   // わたしの所属から言葉で拾って来たとき、その発言の言葉に色を付ける
   const seen = new Set();   // 用語のリンクは、この画面で最初の1回だけ
   const metaHTML = `<div class="muted">${date(m)}・${tl(m.label, seen)}</div>`;
   const topicsHTML = t.topics.map((tp, n) => `
@@ -987,7 +994,7 @@ function thread(id, topicN, q) {
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
     <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
-      ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id })).join("")}
+      ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
     </details>`;
   if (focus) document.getElementById("tp" + topicN)?.scrollIntoView();
   if (sq) {   // その発言のところを開いて見せる（route の位置戻しのあとで動かす）
@@ -1144,6 +1151,47 @@ const MY_THEMES = {   // 局を選んだとき、最初から印を付けるテ�
   "道路交通局": ["公共交通", "バス", "アストラムライン", "JR・鉄道", "路面電車", "タクシー", "離島航路", "道路・橋", "高速道路", "渋滞・交通安全", "自転車", "駐車場"],
 };
 const MAYOR = "市長・副市長";
+// AIの要約（札）がない年は、本文の言葉でテーマに当たるかを見る（2026-12-09）。
+// 「ＪＲ矢野駅」「ＪＲ山陽本線」のような場所の名前は数えない（令和7年の札と答え合わせして、誤りはこれだけだった）
+const THEME_WORDS = {
+  "公共交通": "公共交通",
+  "バス": "バス|乗合",
+  "アストラムライン": "アストラム|新交通",
+  "JR・鉄道": "鉄道|[ＪJ][ＲR](?![^。、\\n]{0,8}?(駅|線))",
+  "路面電車": "路面電車|広電|電停",
+  "タクシー": "タクシー",
+  "離島航路": "航路|似島",
+  "道路・橋": "道路(?!交通局)|橋梁|橋りょう",
+  "高速道路": "高速道路|都市高速",
+  "渋滞・交通安全": "渋滞|交通安全|交通事故",
+  "自転車": "自転車",
+  "駐車場": "駐車場|駐輪場",
+};
+// 選んだテーマの言葉の正規表現（言葉の一覧がないテーマしか選んでいなければ null）
+function myWordRe(themes) {
+  const ws = (themes || []).map((g) => THEME_WORDS[g]).filter(Boolean);
+  return ws.length ? new RegExp(ws.join("|"), "g") : null;
+}
+// 本文が選んだテーマに当たるか。当たれば {word: いちばん多い言葉, others: ほかに当たったテーマの数, at: その言葉の最初の位置}
+function myKw(text, themes) {
+  let best = null, hitThemes = 0;
+  for (const g of themes || []) {
+    if (!THEME_WORDS[g]) continue;
+    const cnt = new Map();
+    for (const m of text.matchAll(new RegExp(THEME_WORDS[g], "g"))) cnt.set(m[0], (cnt.get(m[0]) || 0) + 1);
+    if (!cnt.size) continue;
+    hitThemes++;
+    for (const [w, n] of cnt) if (!best || n > best.n) best = { w, n };
+  }
+  if (!best) return null;
+  return { word: best.w, others: hitThemes - 1, at: text.indexOf(best.w) };
+}
+// 本文の中の当たった言葉に色を付ける
+function hlRe(s, re) {
+  let out = "", last = 0;
+  for (const m of s.matchAll(re)) { out += escT(s.slice(last, m.index)) + `<mark>${escT(m[0])}</mark>`; last = m.index + m[0].length; }
+  return out + escT(s.slice(last));
+}
 let MY = null;
 try { MY = JSON.parse(localStorage.getItem(MY_STORE) || "null"); } catch (e) { MY = null; }
 let MY_MODE = "roles";   // roles＝選んだ役職だけ／all＝局全体
@@ -1152,20 +1200,42 @@ function myItems(mode = MY_MODE) {
   const roles = mode === "all" ? [] : MY.roles;
   const roleOk = (r) => !roles.length || roles.some((x) => r.includes(x));
   const out = [];
+  const th = new Set(MY.themes || []);
+  const tagOk = (tp) => (tp.tags || []).some((g) => th.has(g));
+  // 局長は局の全部の部の答弁をするので、選んだテーマに当たるものだけにする（「局全体」のときは絞らない）
+  const chief = MY.kyoku + "長";
+  const chiefOnly = (r) => roles.length && MY.kTheme !== false && th.size && r.includes(chief) && !roles.some((x) => x !== chief && r.includes(x));
   const sumKyoku = SUMMARY_KYOKU.includes(MY.kyoku) && IDX.topics.length;
   if (sumKyoku) {
-    for (const tp of IDX.topics) if (tp._kyoku.includes(MY.kyoku) && roleOk(tp.answerer)) out.push({ tp, _t: tp._t });
+    for (const tp of IDX.topics) if (tp._kyoku.includes(MY.kyoku) && roleOk(tp.answerer) && (!chiefOnly(tp.answerer) || tagOk(tp))) out.push({ tp, _t: tp._t });
   } else {
+    const useWords = !!myWordRe(MY.themes);
     const k = IDX.kyoku.get(MY.kyoku);
     for (const id of k ? k.threads : []) {
       const t = IDX.thread.get(id);
-      for (const i of t.items) if (i[1] === "◎" && i[4] === MY.kyoku && roleOk(i[3])) out.push({ i, _t: t });
+      for (const i of t.items) {
+        if (i[1] !== "◎" || i[4] !== MY.kyoku || !roleOk(i[3])) continue;
+        if (chiefOnly(i[3]) && useWords) {
+          const kw = myKw(i[5], MY.themes);
+          if (kw) out.push({ i, _t: t, kw });
+        } else out.push({ i, _t: t });
+      }
     }
   }
-  const th = new Set(MY.themes || []);
   const got = new Set(out.map((x) => x.tp));   // 市長と局長が一緒に答えた論点は、1回だけ出す
-  if (th.size) for (const tp of IDX.topics) {
-    if (!got.has(tp) && tp._kyoku.includes(MAYOR) && (tp.tags || []).some((g) => th.has(g))) out.push({ tp, _t: tp._t, mayor: true });
+  if (th.size && IDX.topics.length) for (const tp of IDX.topics) {
+    if (!got.has(tp) && tp._kyoku.includes(MAYOR) && tagOk(tp)) out.push({ tp, _t: tp._t, mayor: true });
+  }
+  if (th.size && !IDX.topics.length) {   // 要約のない年の市長・副市長は、本文の言葉で拾う
+    const k = IDX.kyoku.get(MAYOR);
+    for (const id of k ? k.threads : []) {
+      const t = IDX.thread.get(id);
+      for (const i of t.items) {
+        if (i[1] !== "◎" || i[4] !== MAYOR) continue;
+        const kw = myKw(i[5], MY.themes);
+        if (kw) out.push({ i, _t: t, kw, mayor: true });
+      }
+    }
   }
   return out.sort(byDateDesc);
 }
@@ -1177,16 +1247,25 @@ function myCard(x) {
       <div><span class="who-b ${x.mayor || /(^|、)副?市長/.test(x.tp.answerer) ? "mayor" : ""}">${esc(x.tp.answerer)}</span>${escT(x.tp.title)}</div>
       ${hit.length ? `<div class="my-tg">${hit.map((g) => "#" + esc(g)).join(" ")}</div>` : ""}</a>`;
   }
+  if (x.kw) {   // 言葉で拾った答弁：日付の行に小さく理由を出し、その言葉のあたりを見せる
+    const k = x.kw, s = x.i[5];
+    const dot = s.lastIndexOf("。", k.at), a = dot >= 0 && k.at - dot <= 40 ? dot + 1 : Math.max(0, k.at - 20);   // 文の頭から見せる
+    const e = Math.min(s.length, Math.max(k.at, a) + 50);
+    const why = `「${escT(k.word)}」${k.others ? `ほか${k.others}つ` : ""}で拾った`;
+    return `<a class="card my-i" href="#/t/${x._t.id}?s=${x.i[0]}&kw=1"><div class="meta"><span class="my-nw">${date(m)}・${esc(m.label)}</span><span class="my-kw">・${why}</span></div>
+      <div><span class="who-b ${x.mayor ? "mayor" : ""}">${esc(x.i[3])}</span>${a > 0 && s[a - 1] !== "。" ? "…" : ""}${hlRe(s.slice(a, e).trim(), new RegExp(reEsc(k.word), "g"))}…</div></a>`;
+  }
   return `<a class="card my-i" href="#/t/${x._t.id}?s=${x.i[0]}"><div class="meta">${date(m)}・${esc(m.label)}</div>
     <div><span class="who-b">${esc(x.i[3])}</span>${escT(x.i[5].trim().slice(0, 60))}…</div></a>`;
 }
+function reEsc(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function myModeChips(after) {
   const b = (v, label) => `<button type="button" class="chip ${MY_MODE === v ? "on" : ""}" onclick="MY_MODE='${v}';${after}">${label}</button>`;
   return MY.roles.length ? `<div class="chips">${b("roles", `選んだ役職（${MY.roles.length}）`)}${b("all", "局全体")}</div>` : "";
 }
 function myNote() {
   const notes = [];
-  if (!IDX.topics.length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、市長・副市長の分は出ません。`);
+  if (!IDX.topics.length && (MY.themes || []).length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、${MY.kTheme !== false ? "局長と" : ""}市長・副市長の答弁は、本文の言葉で拾っています。`);
   return notes.length ? `<p class="note">${notes.join("")}</p>` : "";
 }
 // ホームの欄
@@ -1234,8 +1313,10 @@ function mySet() {
       <option value="">選んでください</option>${ks.map((k) => `<option ${k === d.kyoku ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
     ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">自分・上司・関係する課を選びます。選ばなければ局全体を出します。（）は答弁の回数</p>
       <div class="my-ck">${rs.map(([r, n]) => `<button type="button" class="ck ${d.roles.includes(r) ? "on" : ""}" data-r="${esc(r)}"><span class="box">${ck(d.roles.includes(r))}</span>${esc(r)} <span class="meta">（${n}）</span></button>`).join("")}</div>
-      <h2>市長・副市長の答弁</h2><p class="muted">次のテーマの札が1つでも付いた論点だけ入れます。何も選ばなければ入れません。</p>
-      <div class="chips">${ts.map((g) => `<button type="button" class="chip ${d.themes.includes(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>` : ""}
+      <h2>テーマで絞る</h2><p class="muted">市長・副市長の答弁は、次のテーマに当たるものだけ入れます。何も選ばなければ入れません。AIの要約がない年は、本文の言葉で拾います。</p>
+      <div class="chips">${ts.map((g) => `<button type="button" class="chip ${d.themes.includes(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>
+      <div class="my-ck"><button type="button" class="ck ${d.kTheme !== false ? "on" : ""}" id="myKT"><span class="box">${ck(d.kTheme !== false)}</span>${esc(d.kyoku)}長の答弁も、このテーマで絞る</button></div>
+      <p class="muted">局長は局のすべての部の答弁をするので、自分の部に関係する分だけにできます。「局全体」で見るときは絞りません。</p>` : ""}
     <div class="my-btns">${MY ? `<button type="button" class="more" id="myDel">登録をやめる</button>` : ""}
       <button type="button" class="more my-save" id="mySave" ${d.kyoku ? "" : "disabled"}>保存</button></div>`;
   view.querySelectorAll(".ck").forEach((b) => b.onclick = () => {
@@ -1244,6 +1325,8 @@ function mySet() {
   view.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => {
     const g = b.dataset.g; d.themes = d.themes.includes(g) ? d.themes.filter((x) => x !== g) : [...d.themes, g]; mySet();
   });
+  const kt = $("#myKT");
+  if (kt) kt.onclick = () => { d.kTheme = d.kTheme === false; mySet(); };
   $("#mySave").onclick = () => {
     if (!d.kyoku) return;
     MY = d; MY_DRAFT = null; MY_MODE = "roles";
