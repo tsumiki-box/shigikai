@@ -211,19 +211,19 @@ function initYougo() {
 // 文の中の用語を、タップできる言葉にする（1つの画面で同じ用語は最初の1回だけ）。seen は画面ごとに共有する Set
 function tl(text, seen = new Set()) {
   const s = String(text ?? "");
-  if (!YG) return esc(s);
+  if (!YG) return escT(s);
   let out = "", last = 0;
   for (const m of s.matchAll(YG.re)) {
     const t = YG.byWord.get(m[0]);
     if (seen.has(t.term)) continue;
     seen.add(t.term);
-    out += esc(s.slice(last, m.index)) + termBtn(t.term, m[0]);
+    out += escT(s.slice(last, m.index)) + termBtn(t.term, m[0]);
     last = m.index + m[0].length;
   }
-  return out + esc(s.slice(last));
+  return out + escT(s.slice(last));
 }
 function termBtn(term, label = term) {
-  return `<button type="button" class="term" data-t="${esc(term)}">${esc(label)}</button>`;
+  return `<button type="button" class="term" data-t="${esc(term)}">${escT(label)}</button>`;
 }
 function openTerm(word) {
   const t = YG && YG.byWord.get(word);
@@ -264,6 +264,11 @@ function nenpyoHTML(open) {
 /* ---------- 部品 ---------- */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
+// 表示のときだけ、全角の英字・数字を半角にそろえる（ＩＣＯＣＡ→ICOCA、４号線→4号線）。英数字にはさまれた全角の空白も半角に
+const hw = (s) => String(s ?? "")
+  .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+  .replace(/([A-Za-z0-9])　(?=[A-Za-z0-9])/g, "$1 ");
+const escT = (s) => esc(hw(s));   // 本文の文字（属性には使わない）
 function date(m) { return `${m.year}年${m.month}月${m.day}日`; }
 function stanceBadges(stance) {
   return (stance || "").split("／").map((s) => {
@@ -309,14 +314,14 @@ function matches(text, terms) { const f = fold(text); return terms.some((t) => f
 function hl(text, q) {
   const s = String(text ?? "");
   const rs = q ? findRanges(s, searchTerms(q)) : [];
-  if (!rs.length) return esc(s);
+  if (!rs.length) return escT(s);
   let out = "", last = 0;
-  for (const [a, b] of rs) { out += esc(s.slice(last, a)) + `<mark>${esc(s.slice(a, b))}</mark>`; last = b; }
-  return out + esc(s.slice(last));
+  for (const [a, b] of rs) { out += escT(s.slice(last, a)) + `<mark>${escT(s.slice(a, b))}</mark>`; last = b; }
+  return out + escT(s.slice(last));
 }
 function snippet(text, q, n = 60) {
   const r = q ? findRanges(text, searchTerms(q))[0] : null;
-  if (!r) return esc(text.slice(0, n * 2)) + (text.length > n * 2 ? "…" : "");
+  if (!r) return escT(text.slice(0, n * 2)) + (text.length > n * 2 ? "…" : "");
   const s = Math.max(0, r[0] - n), e = Math.min(text.length, r[1] + n);
   return (s > 0 ? "…" : "") + hl(text.slice(s, e), q) + (e < text.length ? "…" : "");
 }
@@ -352,14 +357,14 @@ const LONG = 700;
 function speechHTML(i, opts = {}) {
   const who = i[1] === "◆" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
   const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
-  const body = (s) => (opts.q ? hl(s, opts.q) : esc(s));
+  const body = (s) => (opts.q ? hl(s, opts.q) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
-  const inner = text.length > LONG
+  const inner = text.length > LONG && !opts.whole
     ? `${body(text.slice(0, 220))}…<details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
     : body(text);
   // 答弁（◎）には★を付けられる（要約のない年・局でも、発言1つを保存できるように）
   const fk = opts.fav && i[1] === "◎" ? `${opts.fav}~${i[0]}` : "";
-  return `<div class="speech ${i[1] === "◆" ? "q" : "a"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}${fk ? favBtn(fk) : ""}</span>${fk ? favMemoHTML(fk) : ""}${inner}</div>`;
+  return `<div class="speech ${i[1] === "◆" ? "q" : i[1] === "◎" ? "a" : "c"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}${fk ? favBtn(fk) : ""}</span>${fk ? favMemoHTML(fk) : ""}${inner}</div>`;
 }
 function params() {
   const h = location.hash.slice(1); const qi = h.indexOf("?");
@@ -492,12 +497,22 @@ function sessionButton(m) {
     <div class="meta">議案${voted.length}件・意見が分かれたもの${nSplit}件</div></a>`;
 }
 
+// 議会の呼び名（2026-12-09 本人が案1を選んだ）：「令和7年第5回定例会（12月2日～12月12日）」→「12月の定例会」と「12/2〜12/12」
+function sessionName(s) {
+  const r = s.title.match(/(定例会|臨時会)（(\d+)月(\d+)日(?:～(\d+)月(\d+)日)?）/);
+  if (!r) return { name: s.title.replace(/（.*/, ""), span: "" };
+  return { name: `${r[2]}月の${r[1]}`, span: `${r[2]}/${r[3]}${r[4] ? `〜${r[4]}/${r[5]}` : ""}`,
+           official: s.title.replace(/（.*/, "") };
+}
+// 題を短く（一覧で同じ頭が続かないように）
+const shortGian = (t) => t.replace(/^令和\d+年度広島市/, "").replace(/^広島市/, "");
 function gian(q) {
   setTab("gian");
   const sessions = [...(D.giketsu || [])].sort((a, b) => b.id.localeCompare(a.id));  // 新しい議会から
   if (!sessions.length) { view.innerHTML = `<h1>議案</h1><p class="muted">データがありません。</p>`; return; }
-  const sid = q.get("s") || sessions[0].id;
-  const s = sessions.find((x) => x.id === sid) || sessions[0];
+  const sid = q.get("s");
+  const s = sid && sessions.find((x) => x.id === sid);
+  if (!s) return gianSessions(sessions);
   const onlySplit = q.get("f") === "split";
   const link = (id, f) => `#/gian?s=${enc(id)}${f ? "&f=split" : ""}`;
   const voted = s.items.map((it, i) => [it, i]).filter(([it]) => hasVotes(it) && (!onlySplit || split(it)));
@@ -505,31 +520,32 @@ function gian(q) {
   for (const [it, i] of voted) groups.get(gianGroup(it)).push([it, i]);
   const others = s.items.map((it, i) => [it, i]).filter(([it]) => !hasVotes(it));
   const nSplit = s.items.filter((it) => hasVotes(it) && split(it)).length;
-  let html = `<h1>議案と議決結果</h1>
-    <div class="chips">${sessions.map((x) => `<a class="chip ${x.id === s.id ? "on" : ""}" href="${link(x.id, onlySplit)}">${esc(x.title.replace(/（.*/, "").replace(/^令和\d+年/, ""))}</a>`).join("")}</div>
-    <div class="muted">${esc(s.title)}</div>
+  const sn = sessionName(s);
+  let html = `<a class="back" href="#/gian">‹ 議会の一覧</a>
+    <h1>${esc(sn.name)}</h1><div class="muted">${esc(sn.span)}・${esc(sn.official || "")}</div>
     <div class="chips"><a class="chip ${onlySplit ? "" : "on"}" href="${link(s.id, false)}">すべて</a>
-      <a class="chip ${onlySplit ? "on" : ""}" href="${link(s.id, true)}">意見が分かれたもの（${nSplit}）</a>
-      <a class="chip" href="#/kaiha">会派から見る</a></div>
-    ${gianFlowHTML()}`;
-  // 種類（予算・条例…）ごとに見出しをたためるようにする。最初はいちばん上だけ開く（意見が分かれたものだけのときは全部開く）
+      <a class="chip ${onlySplit ? "on" : ""}" href="${link(s.id, true)}">意見が分かれたもの（${nSplit}）</a></div>`;
+  // 種類（予算・条例…）ごとの見出し。中では意見が分かれたものを上に出し、全会一致はたたむ（最初は全部の種類を開く）
   const filled = [...groups].filter(([, list]) => list.length);
   const okey = `${s.id}|${onlySplit ? "split" : "all"}`;
-  if (!GIAN_OPEN.has(okey)) GIAN_OPEN.set(okey, new Set(onlySplit ? filled.map(([g]) => g) : filled.slice(0, 1).map(([g]) => g)));
+  if (!GIAN_OPEN.has(okey)) GIAN_OPEN.set(okey, new Set(filled.map(([g]) => g)));
   const open = GIAN_OPEN.get(okey);
   const seen = new Set();
-  for (const [g, list] of filled) {
-    const nSp = list.filter(([it]) => split(it)).length;
-    const sub = onlySplit ? "" : nSp ? `意見が分かれたもの ${nSp}件` : "すべて全会一致";
-    html += `<details class="month" data-k="${esc(g)}"${open.has(g) ? " open" : ""}>
-      <summary><span class="mh"><span>${tl(g, seen)}</span>${sub ? `<span class="msub">${sub}</span>` : ""}</span><span class="count">${list.length}件</span></summary>`
-      + list.map(([it, i]) => `
+  const card = ([it, i]) => `
       <a class="card" href="#/gi/${enc(s.id)}/${i}">
         <div class="row"><span class="meta">${esc(gianNo(it))}${it.date ? "・" + it.date.slice(5).replace("-", "/") + "議決" : ""}</span>${resultBadge(it.result)}</div>
         <div class="ttl">${esc(it.title)}</div>
         ${it.desc ? `<div class="desc">${esc(it.desc)}</div>` : ""}
         <div class="meta">${it.parts ? "会計ごとに賛否が分かれています" : againstText(it.votes, s.kaiha)}${(it.amendments || []).length ? "・修正案あり" : ""}</div>
-      </a>`).join("") + `</details>`;
+      </a>`;
+  for (const [g, list] of filled) {
+    const sp = list.filter(([it]) => split(it)), zen = list.filter(([it]) => !split(it));
+    const sub = onlySplit ? "" : sp.length ? `意見が分かれたもの ${sp.length}件` : "すべて全会一致";
+    html += `<details class="month" data-k="${esc(g)}"${open.has(g) ? " open" : ""}>
+      <summary><span class="mh"><span>${tl(g, seen)}</span>${sub ? `<span class="msub">${sub}</span>` : ""}</span><span class="count">${list.length}件</span></summary>`
+      + sp.map(card).join("")
+      + (zen.length ? `<details class="zen"><summary>全会一致の${esc(g)}（${zen.length}件）を見る</summary>${zen.map(card).join("")}</details>` : "")
+      + `</details>`;
   }
   if (!onlySplit && others.length) html += `<details><summary>採決のない${tl("報告")}・選挙など（${others.length}）</summary>${others.map(([it]) =>
     `<div class="card"><div class="meta">${esc(gianNo(it))}</div><div>${esc(it.title)}</div><div class="meta">${esc(it.result)}</div></div>`).join("")}</details>`;
@@ -538,6 +554,25 @@ function gian(q) {
   view.querySelectorAll("details.month").forEach((d) => d.addEventListener("toggle", () => {
     d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
   }));
+}
+// 議案タブの入口：その年の議会を、月つきの呼び名で新しい順に並べる
+function gianSessions(sessions) {
+  const rows = sessions.map((s) => {
+    const sn = sessionName(s);
+    const voted = s.items.filter(hasVotes);
+    const sp = voted.filter(split);
+    const main = sp[0] || voted.find((it) => gianGroup(it) === "予算") || voted[0];
+    return `<a class="card sess-row" href="#/gian?s=${enc(s.id)}">
+      <div class="row"><span class="ttl">${esc(sn.name)}</span><span class="count">${esc(sn.span)} ›</span></div>
+      <div class="meta">議案${voted.length}件${sp.length ? `・<b class="sp">意見が分かれた${sp.length}件</b>` : "・すべて全会一致"}</div>
+      ${main ? `<div class="meta">${sp.length ? "意見が分かれた" : "主な議案"}：${esc(shortGian(main.title))}${sp.length > 1 ? ` ほか${sp.length - 1}件` : ""}</div>` : ""}
+    </a>`;
+  }).join("");
+  view.innerHTML = `<h1>議案と議決結果</h1>
+    <div class="muted">${wareki(CUR)}の議会（新しい順）。押すと、その議会の議案と会派ごとの賛否が出ます。</div>
+    <div class="chips"><a class="chip" href="#/kaiha">会派から見る</a></div>
+    ${gianFlowHTML()}
+    ${rows}`;
 }
 const GIAN_OPEN = new Map(); // 開いている種類（議会と「すべて／意見が分かれたもの」ごと。議案を開いて戻っても同じ形にする）
 
@@ -594,7 +629,7 @@ function gianItem(sid, idx) {
   if (!it) return gian(new URLSearchParams());
   const z = (n) => String(n).replace(/[0-9]/g, (d) => "０１２３４５６７８９"[d]);
   const kw = it.kind === "議案" && it.no ? `第${z(it.no)}号議案` : it.title.replace(/について$/, "").slice(0, 20);
-  let html = `<a class="back" href="#/gian?s=${enc(s.id)}">‹ ${esc(s.title.replace(/（.*/, ""))}</a>
+  let html = `<a class="back" href="#/gian?s=${enc(s.id)}">‹ ${esc(sessionName(s).name)}</a>
     <div class="meta">${tl(gianNo(it))}${it.date ? "・" + it.date + " 議決" : ""}</div>
     <h1>${esc(it.title)}</h1><div>${resultBadge(it.result)} <span class="muted">${esc(it.result)}</span></div>`;
   if (it.desc) html += `<h2>どんな議案？</h2><div class="card"><div>${esc(it.desc)}</div>
@@ -678,7 +713,8 @@ function home() {
     </div>
     <a class="more-l" href="#/toben">ほかの局を見る ›</a>
     <details class="card about" ${ABOUT_OPEN ? "open" : ""} ontoggle="ABOUT_OPEN=this.open">
-      <summary><span class="ttl">このアプリについて</span><span class="count">収録状況・注意など</span></summary>
+      <summary><span class="ttl">このアプリについて</span><span class="count">使い方・収録状況など</span></summary>
+      ${aboutHTML()}
       ${shurokuHTML()}
       ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
       ${nFav ? "" : `<p class="note">答弁の ☆ を押すと、名前を付けたフォルダに分けて保存できます（このスマホの中だけに保存）。</p>`}
@@ -688,6 +724,18 @@ function home() {
     </details>`;
 }
 
+// アプリの説明（2026-12-09 本人の希望：何が入っていて、どう使えるか）
+function aboutHTML() {
+  const ys = [...COMMON.years].map(Number).sort((a, b) => a - b);
+  const span = ys.length > 1 ? `${wareki(ys[0])}〜${wareki(ys[ys.length - 1]).replace(/^令和/, "")}` : wareki(ys[0]);
+  return `<div class="about-intro">
+    <p>広島市議会の会議録（公開されている分）を、スマホで調べやすくしたものです。</p>
+    <h3>入っているもの</h3>
+    <ul><li>${span}の会議録の全文（本会議・委員会）</li><li>議案と、会派ごとの賛否</li><li>議員の名簿とプロフィール</li></ul>
+    <h3>できること</h3>
+    <ul><li>言葉や議員の名前で探す</li><li>局・役職ごとに答弁を見る</li><li>市長・副市長と道路交通局の答弁は、AIの要約つき</li><li>☆で答弁を保存して、フォルダに分ける</li></ul>
+  </div>`;
+}
 // 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
 const SHUROKU_KINDS = ["本会議", "予算・決算", "常任委員会", "特別委員会"];
 let SHUROKU_OPEN = false;
@@ -733,7 +781,7 @@ function latestMeeting() {
 function meetingRow(m, label) {
   const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
-    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${m.threads.length}件${n ? `・要約${n}` : ""}</span></div>
+    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${m.threads.length ? `${m.threads.length}件` : "質疑なし"}${n ? `・要約${n}` : ""}</span></div>
     <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
 }
 
@@ -844,7 +892,14 @@ function meeting(id) {
     ${meetingRole(m)}
     ${sessionButton(m)}
     ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">令和6年から</span></a>` : ""}
-    ${ts.length ? agendaCards(ts) : `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`}`;
+    ${ts.length ? agendaCards(ts) : noQA(m)}`;
+}
+// 質疑のない会議：本文（委員長の進行など）を読めるようにする（2026-12-09）
+function noQA(m) {
+  const sp = m.speeches || [];
+  if (!sp.length) return `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`;
+  return `<p class="note">この日は質問と答弁がありません（議事の進行だけの日です）。会議の本文をそのまま載せています。</p>
+    <h2>全文（${sp.length}件の発言）</h2>${sp.map((i) => speechHTML(i, { whole: true })).join("")}`;
 }
 // 特別委員会は、テーマ（局長の説明で示された議題）ごとの段に分けて並べる。ほかの会議はそのまま
 function agendaCards(ts) {
@@ -883,11 +938,18 @@ function iinkai(name) {
 const IIN_OPEN = new Map(); // テーマ別の画面で開いているテーマ（戻っても同じ形にする）
 
 // 答弁書のくわしさの要約（question_full・answer_full）があるときの形：要点 → 質問 → 答弁（段落ごと）
-function fullQA(tp, seen) {
+function fullQA(tp, seen, asker) {
   const paras = tp.answer_full.split(/\n\s*\n/).map((p) => `<p>${tl(p.trim(), seen)}</p>`).join("");
   return `<div class="qa yoten"><b>要点</b>${tl(tp.answer, seen)}</div>
-      <div class="dsho"><div class="lbl">質問</div><p>${tl(tp.question_full, seen)}</p>
-      <div class="lbl">答弁（${esc(tp.answerer)}）</div>${paras}</div>`;
+      ${bubQ(asker, `<p>${tl(tp.question_full, seen)}</p>`)}
+      ${bubA(tp.answerer, paras)}`;
+}
+// 会話の形の吹き出し：質問（議員）は左、答弁（市長・局長・課長など、答える人は全員）は右
+function bubQ(asker, inner) {
+  return `<div class="bub q"><span class="who">${asker ? esc(asker) + " 議員" : "質問"}</span>${inner}</div>`;
+}
+function bubA(answerer, inner) {
+  return `<div class="bub a"><span class="who">${esc(answerer)}</span>${inner}</div>`;
 }
 function thread(id, topicN, q) {
   const t = IDX.thread.get(id);
@@ -902,8 +964,8 @@ function thread(id, topicN, q) {
     <div class="card topic" id="tp${n}">
       <div class="row"><span class="ttl">${esc(tp.title)}</span><span class="rt">${stanceBadges(tp.stance)}${favBtn(`${t.id}/${n}`)}</span></div>
       ${favMemoHTML(`${t.id}/${n}`)}
-      ${tp.answer_full ? fullQA(tp, seen) : `<div class="qa"><b>質問</b>${tl(tp.question, seen)}</div>
-      <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${tl(tp.answer, seen)}</div>`}
+      ${tp.answer_full ? fullQA(tp, seen, t.asker) : `${bubQ(t.asker, tl(tp.question, seen))}
+      ${bubA(tp.answerer, tl(tp.answer, seen))}`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
       <details ${focus === tp ? "open" : ""}><summary>この論点の発言を読む（${tp.refs.length}件）</summary>
