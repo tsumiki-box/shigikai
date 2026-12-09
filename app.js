@@ -1,4 +1,4 @@
-/* 市議会 答弁ノート
+/* 広島市議会 答弁ノート
  * データ: data.enc（共通：年の一覧・名簿）と data-<年>.enc（年ごと）。どれも合言葉で暗号化。
  *        確認用に data.json があれば、暗号化していない .json を読む。年のデータは選んだ年の分だけ読む。
  * 暗号: PBKDF2(SHA-256) で鍵を作り AES-GCM。中身は gzip した JSON。
@@ -420,6 +420,7 @@ async function route() {
   window.scrollTo(0, SCROLL.get(lastScrollKey) || 0);
 }
 function show(p0, p1, p2, q) {
+  if (!(p0 === "my" && p1 === "set")) MY_DRAFT = null;   // 登録の画面を保存せずに離れたら、選びかけは捨てる
   if (!p0) return home();
   if (p0 === "kaigi") return kaigi(q);
   if (p0 === "m") return meeting(p1);
@@ -434,6 +435,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "kaiha") return kaiha(p1);
   if (p0 === "iin") return iinkai(p1);
   if (p0 === "fav") return favPage(p1, q);
+  if (p0 === "my") return p1 === "set" ? mySet() : myPage();
   home();
 }
 
@@ -683,15 +685,13 @@ function kaiha(name) {
       <div class="ttl">${esc(it.title)}</div><div class="meta">${esc(marks.join("、"))}・結果：${esc(it.result)}</div></a>`).join("") || `<p class="muted">ありません。</p>`}`;
 }
 
-// ホーム（2026-12-08 作り直し）：①検索（言葉も議員の名前も1つの欄で）②続きから ③見る（大きいボタン4つ）④このアプリについて（たたむ）
+// ホーム（2026-12-09 作り直し）：①検索（言葉も議員の名前も1つの欄で）②わたしの所属の答弁 ③このアプリについて（たたむ）
+// 「続きから」（最近見た・保存した答弁）は外し、保存は下のタブへ（2026-12-09 本人が案B）。最近見たものは保存の画面に出す
 let ABOUT_OPEN = false;
 function home() {
   setTab("home");
   const hasSum = IDX.topics.length > 0;
   const nFav = Object.keys(FAV.items).length;
-  const r = FAV.recent[0];
-  const m = latestMeeting();
-  const tile = (href, icon, label, sub) => `<a class="tile" href="${href}"><span class="ti-i">${icon}</span><span class="ti-l">${label}</span>${sub ? `<span class="ti-s">${sub}</span>` : ""}</a>`;
   view.innerHTML = `
     <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
       <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
@@ -699,18 +699,8 @@ function home() {
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
     ${qhistHTML()}
-    ${r || nFav ? `<h2>続きから</h2>
-      ${r ? `<a class="card row cont" href="${favHash(r.k)}"><span class="cont-b"><span class="meta">最近見た・${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
-        <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></span><span class="count">›</span></a>` : ""}
-      <a class="card row" href="#/fav"><span class="ttl">★ 保存した答弁${nFav ? ` ${nFav}件` : ""}</span><span class="count">${FAV.recent.length > 1 ? "最近見たものも ›" : "›"}</span></a>` : ""}
-    <h2>見る</h2>
-    <div class="tiles">
-      ${tile(`#/k/${enc("道路交通局")}`, "🚌", "道路交通局")}
-      ${tile(`#/k/${enc("市長・副市長")}`, "🏛", "市長・副市長")}
-      ${tile("#/giin", "👥", "議員から", "区別・会派別")}
-      ${tile("#/kaigi", "📅", "新しい議会", m ? `${m.year}年${m.month}月` : "")}
-    </div>
-    <a class="more-l" href="#/toben">ほかの局を見る ›</a>
+    ${myHomeHTML()}
+    <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
     <details class="card about" ${ABOUT_OPEN ? "open" : ""} ontoggle="ABOUT_OPEN=this.open">
       <summary><span class="ttl">このアプリについて</span><span class="count">使い方・収録状況など</span></summary>
       ${aboutHTML()}
@@ -1145,6 +1135,128 @@ function kyoku(name, q) {
     }, 25));
   }
 }
+/* ---------- わたしの所属（2026-12-09 試作）----------
+ * 局と役職を選んでおくと、その答弁をホームに並べる。市長・副市長の答弁は、選んだテーマの札が1つでも付いた論点だけ入れる。
+ * 保存はこのスマホの localStorage（gikai-note-my）だけ。{kyoku, roles:[], themes:[]}
+ */
+const MY_STORE = "gikai-note-my";
+const MY_THEMES = {   // 局を選んだとき、最初から印を付けるテーマ
+  "道路交通局": ["公共交通", "バス", "アストラムライン", "JR・鉄道", "路面電車", "タクシー", "離島航路", "道路・橋", "高速道路", "渋滞・交通安全", "自転車", "駐車場"],
+};
+const MAYOR = "市長・副市長";
+let MY = null;
+try { MY = JSON.parse(localStorage.getItem(MY_STORE) || "null"); } catch (e) { MY = null; }
+let MY_MODE = "roles";   // roles＝選んだ役職だけ／all＝局全体
+function myItems(mode = MY_MODE) {
+  if (!MY) return [];
+  const roles = mode === "all" ? [] : MY.roles;
+  const roleOk = (r) => !roles.length || roles.some((x) => r.includes(x));
+  const out = [];
+  const sumKyoku = SUMMARY_KYOKU.includes(MY.kyoku) && IDX.topics.length;
+  if (sumKyoku) {
+    for (const tp of IDX.topics) if (tp._kyoku.includes(MY.kyoku) && roleOk(tp.answerer)) out.push({ tp, _t: tp._t });
+  } else {
+    const k = IDX.kyoku.get(MY.kyoku);
+    for (const id of k ? k.threads : []) {
+      const t = IDX.thread.get(id);
+      for (const i of t.items) if (i[1] === "◎" && i[4] === MY.kyoku && roleOk(i[3])) out.push({ i, _t: t });
+    }
+  }
+  const th = new Set(MY.themes || []);
+  const got = new Set(out.map((x) => x.tp));   // 市長と局長が一緒に答えた論点は、1回だけ出す
+  if (th.size) for (const tp of IDX.topics) {
+    if (!got.has(tp) && tp._kyoku.includes(MAYOR) && (tp.tags || []).some((g) => th.has(g))) out.push({ tp, _t: tp._t, mayor: true });
+  }
+  return out.sort(byDateDesc);
+}
+function myCard(x) {
+  const m = IDX.meeting.get(x._t.meeting);
+  if (x.tp) {
+    const hit = x.mayor ? x.tp.tags.filter((g) => MY.themes.includes(g)) : [];
+    return `<a class="card my-i" href="#/t/${x._t.id}/${x.tp._n}"><div class="meta">${date(m)}・${esc(m.label)}</div>
+      <div><span class="who-b ${x.mayor || /(^|、)副?市長/.test(x.tp.answerer) ? "mayor" : ""}">${esc(x.tp.answerer)}</span>${escT(x.tp.title)}</div>
+      ${hit.length ? `<div class="my-tg">${hit.map((g) => "#" + esc(g)).join(" ")}</div>` : ""}</a>`;
+  }
+  return `<a class="card my-i" href="#/t/${x._t.id}?s=${x.i[0]}"><div class="meta">${date(m)}・${esc(m.label)}</div>
+    <div><span class="who-b">${esc(x.i[3])}</span>${escT(x.i[5].trim().slice(0, 60))}…</div></a>`;
+}
+function myModeChips(after) {
+  const b = (v, label) => `<button type="button" class="chip ${MY_MODE === v ? "on" : ""}" onclick="MY_MODE='${v}';${after}">${label}</button>`;
+  return MY.roles.length ? `<div class="chips">${b("roles", `選んだ役職（${MY.roles.length}）`)}${b("all", "局全体")}</div>` : "";
+}
+function myNote() {
+  const notes = [];
+  if (!IDX.topics.length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、市長・副市長の分は出ません。`);
+  return notes.length ? `<p class="note">${notes.join("")}</p>` : "";
+}
+// ホームの欄
+function myHomeHTML() {
+  if (!MY) return `<h2>局の答弁を見る</h2>
+    <a class="card row my-reg" href="#/my/set"><span><span class="ttl">わたしの所属を登録する</span><br><span class="meta">局と役職を選ぶと、関係する答弁がここに並びます</span></span><span class="count">›</span></a>`;
+  const list = myItems();
+  return `<div class="my-h"><h2>わたしの所属の答弁</h2><a href="#/my/set">変える ›</a></div>
+    <div class="meta my-sub">${esc(MY.kyoku)}・${wareki(CUR)}</div>
+    ${myModeChips("home()")}
+    ${list.length ? list.slice(0, 3).map(myCard).join("") : `<p class="muted">${wareki(CUR)}は、まだありません。</p>`}
+    ${list.length > 3 ? `<a class="more-l" href="#/my">ぜんぶ見る（${list.length}件）›</a>` : ""}
+    ${myNote()}`;
+}
+// 一覧（#/my）
+function myPage() {
+  setTab("home");
+  if (!MY) return mySet();
+  const list = myItems();
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><div class="my-h"><h1>わたしの所属の答弁</h1><a href="#/my/set">変える ›</a></div>
+    <div class="meta my-sub">${esc(MY.kyoku)}・${wareki(CUR)}・${list.length}件</div>${myModeChips("myPage()")}${myNote()}<div id="list"></div>`;
+  $("#list").append(more(list, myCard, 25));
+}
+// 登録（#/my/set）。局を変えると、役職とテーマの選び直しになる
+let MY_DRAFT = null;
+function mySet() {
+  setTab("home");
+  if (!MY_DRAFT) MY_DRAFT = MY ? JSON.parse(JSON.stringify(MY)) : { kyoku: "", roles: [], themes: [] };
+  const d = MY_DRAFT;
+  const idxs = [...YEARS.values()].map((e) => e.idx);   // 読み込んだ年すべての役職・テーマを出す
+  const kyokus = new Map();
+  for (const ix of idxs) for (const [k, v] of ix.kyoku) if (k !== MAYOR) kyokus.set(k, (kyokus.get(k) || 0) + v.answers);
+  const ks = [...kyokus].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const roles = new Map();
+  for (const ix of idxs) for (const [r, n] of (ix.kyoku.get(d.kyoku)?.roles || [])) roles.set(r, (roles.get(r) || 0) + n);
+  const rs = [...roles].sort((a, b) => (b[0].endsWith("局長") - a[0].endsWith("局長")) || (b[0].endsWith("部長") - a[0].endsWith("部長")) || b[1] - a[1]);
+  const tags = new Map();
+  for (const ix of idxs) for (const [g, n] of ix.tags) tags.set(g, (tags.get(g) || 0) + n);
+  const ts = [...tags].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+  const ck = (on) => on ? "✓" : "";
+  view.innerHTML = `<a class="back" href="${MY ? "#/my" : "#/"}">‹ ${MY ? "わたしの所属" : "ホーム"}</a><h1>わたしの所属</h1>
+    <p class="muted">選んだものは、このスマホの中だけに保存します。</p>
+    <h2>局</h2>
+    <select class="my-sel" onchange="MY_DRAFT={kyoku:this.value,roles:[],themes:[...(MY_THEMES[this.value]||[])]};mySet()">
+      <option value="">選んでください</option>${ks.map((k) => `<option ${k === d.kyoku ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
+    ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">自分・上司・関係する課を選びます。選ばなければ局全体を出します。（）は答弁の回数</p>
+      <div class="my-ck">${rs.map(([r, n]) => `<button type="button" class="ck ${d.roles.includes(r) ? "on" : ""}" data-r="${esc(r)}"><span class="box">${ck(d.roles.includes(r))}</span>${esc(r)} <span class="meta">（${n}）</span></button>`).join("")}</div>
+      <h2>市長・副市長の答弁</h2><p class="muted">次のテーマの札が1つでも付いた論点だけ入れます。何も選ばなければ入れません。</p>
+      <div class="chips">${ts.map((g) => `<button type="button" class="chip ${d.themes.includes(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>` : ""}
+    <div class="my-btns">${MY ? `<button type="button" class="more" id="myDel">登録をやめる</button>` : ""}
+      <button type="button" class="more my-save" id="mySave" ${d.kyoku ? "" : "disabled"}>保存</button></div>`;
+  view.querySelectorAll(".ck").forEach((b) => b.onclick = () => {
+    const r = b.dataset.r; d.roles = d.roles.includes(r) ? d.roles.filter((x) => x !== r) : [...d.roles, r]; mySet();
+  });
+  view.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => {
+    const g = b.dataset.g; d.themes = d.themes.includes(g) ? d.themes.filter((x) => x !== g) : [...d.themes, g]; mySet();
+  });
+  $("#mySave").onclick = () => {
+    if (!d.kyoku) return;
+    MY = d; MY_DRAFT = null; MY_MODE = "roles";
+    localStorage.setItem(MY_STORE, JSON.stringify(MY));
+    location.hash = "#/";
+  };
+  const del = $("#myDel");
+  if (del) del.onclick = () => {
+    if (!confirm("わたしの所属の登録をやめますか？")) return;
+    MY = null; MY_DRAFT = null; localStorage.removeItem(MY_STORE); location.hash = "#/";
+  };
+}
+
 function byDateDesc(a, b) {
   const A = IDX.meeting.get(a._t.meeting), B = IDX.meeting.get(b._t.meeting);
   return B.year - A.year || B.month - A.month || B.day - A.day;
@@ -1167,7 +1279,7 @@ function search(q) {
     ${COMMON.years.length > 1 ? `<div class="chips">
       <a class="chip ${all ? "" : "on"}" href="${url({ ...(word && { q: word }), ...(tag && { tag }) })}">${wareki(CUR)}だけ</a>
       <a class="chip ${all ? "on" : ""}" href="${url({ ...(word && { q: word }), ...(tag && { tag }), all: 1 })}">全部の年</a></div>` : ""}
-    <div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="#/search?tag=${enc(t)}${A}">${esc(t)}</a>`).join("")}</div>`;
+    ${word ? "" : `<div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="#/search?tag=${enc(t)}${A}">${esc(t)}</a>`).join("")}</div>`}`;   // 言葉で探したときはテーマのボタンを出さない（2026-12-09 案A。結果の一部に見えるため）
   if (!word && !tag) { view.innerHTML = html + `<p class="muted">言葉を入れるか、テーマを選んでください。</p>`; return; }
 
   let tps = topics;
@@ -1397,7 +1509,7 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
-// 最近見た答弁（保存の画面に出す。ホームには1件だけ）
+// 最近見た答弁（保存の画面に出す。ホームには出さない）
 function recentHTML() {
   if (!FAV.recent.length) return "";
   const row = (r) => `<a class="rc" href="${favHash(r.k)}"><span class="meta">${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
@@ -1407,11 +1519,11 @@ function recentHTML() {
 
 // 保存した答弁の画面（#/fav）と、フォルダの画面（#/fav/フォルダ、all＝すべて、none＝フォルダなし）
 function favPage(fid, q) {
-  setTab("home");
+  setTab("fav");
   const all = Object.entries(FAV.items).map(([k, it]) => ({ k, ...it }));
   if (!fid) {
     const none = all.filter((it) => !it.f.length).length;
-    view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>保存した答弁</h1>
+    view.innerHTML = `<h1>保存した答弁</h1>
       <p class="note">保存は、このスマホのブラウザの中だけにあります。ほかの端末や職場の人とは共有されません。
       ブラウザのデータ（履歴・サイトデータ）を消すと、保存も消えます。機種変更の前は、下の「書き出し」でファイルにしておいてください。</p>
       <a class="card row" href="#/fav/all"><span class="ttl">すべて</span><span class="count">${all.length}件</span></a>

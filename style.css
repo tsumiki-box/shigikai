@@ -294,3 +294,25 @@ ul.plist .tag { vertical-align: 1px; }
 .sess-row b.sp { color: #9a2b22; font-weight: 700; }
 details.zen { margin: 4px 0 10px; }
 details.zen > summary { padding: 6px 2px; }
+
+/* わたしの所属（2026-12-09 試作） */
+.my-h { display: flex; justify-content: space-between; align-items: baseline; }
+.my-h a { font-size: 14px; }
+.my-sub { margin: -6px 0 4px; font-size: 12px; color: var(--muted); }
+.card.my-i { color: var(--ink); line-height: 1.5; }
+.who-b { display: inline-block; font-size: 12px; padding: 0 7px; margin-right: 6px; border-radius: 6px; background: var(--accent-soft); color: #23584d; }
+.who-b.mayor { background: #ece8f7; color: #4a3d87; }
+.my-tg { font-size: 12px; color: var(--accent); margin-top: 2px; }
+.card.my-reg { color: var(--ink); }
+.my-sel { font-size: 16px; padding: 8px; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.my-ck { display: flex; flex-direction: column; }
+.my-ck .ck { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 15px; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); }
+.my-ck .box { width: 20px; height: 20px; flex: none; border: 1.5px solid var(--line); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #fff; }
+.my-ck .ck.on .box { background: var(--navy); border-color: var(--navy); color: #fff; }
+.my-btns { display: flex; gap: 8px; margin: 18px 0; }
+.my-btns .more { flex: 1; margin: 0; }
+.my-save { background: var(--navy); color: #fff; border-color: var(--navy); }
+.my-save:disabled { opacity: .4; }
+/* 下のタブの「保存」（しおりの印。2026-12-09） */
+.tabs a .i .bm { width: 18px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vertical-align: -3px; }
+.tabs a.on .i .bm { fill: currentColor; }
