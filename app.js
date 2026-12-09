@@ -698,8 +698,7 @@ function home() {
       <button>検索</button>
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
-    <div class="chips words">${HOME_WORDS.map((w, i) => `<a class="chip${i >= HOME_WORDS_SHOW ? " xw" : ""}" href="#/search?q=${enc(w)}">${esc(w)}</a>`).join("")}
-      <button type="button" class="chip mw" onclick="this.parentNode.classList.add('all')">もっと ›</button></div>
+    ${qhistHTML()}
     ${r || nFav ? `<h2>続きから</h2>
       ${r ? `<a class="card row cont" href="${favHash(r.k)}"><span class="cont-b"><span class="meta">最近見た・${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
         <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></span><span class="count">›</span></a>` : ""}
@@ -762,9 +761,24 @@ function shurokuHTML() {
   </details>`;
 }
 
-// ホームの検索の下に並べる言葉（道路交通局の答弁でよく出るもの。全文を探すので、要約のない年でも使える）
-const HOME_WORDS = ["アストラム", "バス", "路面電車", "自転車", "渋滞", "交通安全", "高速道路", "広島駅", "西風新都", "駐車場", "タクシー", "橋"];
-const HOME_WORDS_SHOW = 6;   // はじめに見せる数。残りは「もっと」で出す
+// 最近の検索（2026-12-09 本人の希望・案B）：検索した言葉をこの端末だけに覚え、ホームの検索の下に新しい順で出す。
+// 前にあった「よく出る言葉」（決まった言葉の並び）は、人によって見たいものが違うので外した。
+const QHIST_STORE = "gikai-note-qhist";
+const QHIST_MAX = 8;
+function qhistLoad() {
+  try { const a = JSON.parse(localStorage.getItem(QHIST_STORE) || "[]"); return Array.isArray(a) ? a.filter((w) => typeof w === "string") : []; }
+  catch (e) { return []; }
+}
+function qhistSave(a) { try { localStorage.setItem(QHIST_STORE, JSON.stringify(a)); } catch (e) { /* 保存できなくても検索はできる */ } }
+function qhistAdd(w) { qhistSave([w, ...qhistLoad().filter((x) => x !== w)].slice(0, QHIST_MAX)); }
+function qhistDel(i) { const a = qhistLoad(); a.splice(i, 1); qhistSave(a); home(); }
+function qhistClear() { if (confirm("最近の検索を全部消しますか？")) { qhistSave([]); home(); } }
+function qhistHTML() {
+  const a = qhistLoad();
+  if (!a.length) return `<p class="rhint">検索した言葉が、ここに出ます。</p>`;
+  return `<div class="rhead"><span>最近の検索</span><button type="button" onclick="qhistClear()">全部消す</button></div>
+    <div class="chips">${a.map((w, i) => `<span class="chip rx"><a href="#/search?q=${enc(w)}">${esc(w)}</a><button type="button" class="x" aria-label="「${esc(w)}」を消す" onclick="qhistDel(${i})">×</button></span>`).join("")}</div>`;
+}
 // 検索の言葉に当てはまる議員（名前・よみ）。検索の画面のいちばん上に出す
 function memberHits(v) {
   const s = v.trim().replace(/\s/g, "");
@@ -1137,8 +1151,9 @@ function byDateDesc(a, b) {
 }
 
 function search(q) {
-  setTab("search");
+  setTab("home");   // 検索タブは外した（2026-12-09）。探す画面はホームの続きとして扱う
   const word = (q.get("q") || "").trim();
+  if (word) qhistAdd(word);
   const tag = q.get("tag") || "";
   const all = q.get("all") === "1" && COMMON.years.length > 1;
   const sets = all ? COMMON.years.map((y) => YEARS.get(y)) : [YEARS.get(CUR)];
