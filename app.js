@@ -188,6 +188,8 @@ function buildIndex(data) {
 const ninkiLabel = (n) => n.id.replace("-", "〜") + "年";
 // 任期での区・会派（「2019〜2023年・東区・自民党・市民クラブ」など）
 const ninkiSub = ({ n, g }, withLabel = true) => [withLabel ? ninkiLabel(n) : "", g.ku, g.kaiha].filter(Boolean).join("・");
+// 任期の途中から・途中までの添え書き（補欠選挙で入った人・途中で退任した人）
+const ninkiMid = (g) => (g.kara ? `・任期の途中から（${g.kara}〜）` : "") + (g.made ? `・任期の途中で退任（${g.made}）` : "");
 const countBy = (arr) => [...arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
 
 /* ---------- 用語集（言葉をタップすると下から説明が出る） ---------- */
@@ -455,7 +457,7 @@ function show(p0, p1, p2, q) {
 }
 
 /* ---------- 議案と議決結果 ---------- */
-const VOTE = { "○": "賛成", "×": "反対", "△": "一部反対" };
+const VOTE = { "○": "賛成", "×": "反対", "△": "一部反対", "－": "表決に加わらず" };
 const KIND_ORDER = ["予算", "条例", "議案", "決算", "人事", "議員提出", "意見書案", "決議案", "請願", "陳情", "その他"];
 function gianGroup(it) {
   if (it.kind === "議案") {
@@ -642,7 +644,7 @@ const DESC_SRC = {
 
 function voteTable(votes, kaiha, notes) {
   return `<div class="card">${[...votes].map((v, i) => `<div class="row"><span>${esc(kaiha[i])}</span>
-    <span class="stance ${v === "○" ? "st-進める" : v === "×" ? "st-困難" : "st-検討する"}">${VOTE[v] || v}</span></div>`).join("")}
+    <span class="stance ${v === "○" ? "st-進める" : v === "×" ? "st-困難" : v === "－" ? "st-説明" : "st-検討する"}">${VOTE[v] || v}</span></div>`).join("")}
     ${(notes || []).length ? `<div class="meta">${esc(notes.join("、"))}</div>` : ""}</div>`;
 }
 
@@ -1168,16 +1170,16 @@ function giin(q) {
     <div class="chips"><a class="chip ${by === "ku" ? "on" : ""}" href="${qs({ by: "ku" })}">区別</a>
     <a class="chip ${by === "kaiha" ? "on" : ""}" href="${qs({ by: "kaiha" })}">会派別</a></div>
     <p class="muted">${nk
-      ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの）。質問の数は、${wareki(CUR)}の会議録の「やりとり」の数です。`
+      ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの。任期の途中で退任した人は、最後にいた会派）。質問の数は、${wareki(CUR)}の会議録の「やりとり」の数です。`
       : `名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。質問の数は、会議録の「やりとり」の数です。`}</p>`;
   for (const [k, gs] of groups) {
     html += `<h2>${esc(k)}（${gs.length}人）</h2>` + gs.map((g) =>
-      row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + (g.yaku ? `・${g.yaku}` : ""))).join("");
+      row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + (g.yaku ? `・${g.yaku}` : "") + ninkiMid(g))).join("");
   }
   const others = nk ? [] : [...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n));
   const otherSub = (n) => {
     const t = (IDX.ninki.get(n) || [])[0];
-    return t ? ninkiSub(t) + (t.g.made ? `・任期の途中で退任（${t.g.made}）` : "") : "";
+    return t ? ninkiSub(t) + ninkiMid(t.g) : "";
   };
   if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">今の名簿に載っていない人です。わかる人は、議員だったときの任期・区・会派を出しています。</p>` +
     others.map((n) => row(n, otherSub(n))).join("");
@@ -1188,13 +1190,13 @@ function giin(q) {
 function memberPast(name) {
   const t = (IDX.ninki.get(name) || [])[0];
   if (!t) return "今の名簿にはいません";
-  return `${esc(ninkiLabel(t.n))}の任期の議員（${esc(ninkiSub(t, false))}${t.g.made ? `。任期の途中で退任：${esc(t.g.made)}` : ""}）` + (t.g.yomi ? `（${esc(t.g.yomi)}）` : "");
+  return `${esc(ninkiLabel(t.n))}の任期の議員（${esc(ninkiSub(t, false))}${t.g.kara ? `。任期の途中から：${esc(t.g.kara)}` : ""}${t.g.made ? `。任期の途中で退任：${esc(t.g.made)}` : ""}）` + (t.g.yomi ? `（${esc(t.g.yomi)}）` : "");
 }
 // 2つ以上の任期にいる人は、任期ごとの区・会派を並べる
 function memberTerms(name) {
   const ts = IDX.ninki.get(name) || [];
   if (ts.length < 2) return "";
-  return `<div class="meta">任期：${ts.map((t) => esc(`${ninkiLabel(t.n)}（${ninkiSub(t, false)}）`)).join("／")}</div>`;
+  return `<div class="meta">任期：${ts.map((t) => esc(`${ninkiLabel(t.n)}（${ninkiSub(t, false)}${t.g.kara ? `・${t.g.kara}から` : ""}${t.g.made ? `・${t.g.made}まで` : ""}）`)).join("／")}</div>`;
 }
 
 function member(name) {
