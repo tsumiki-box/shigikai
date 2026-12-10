@@ -98,7 +98,7 @@ details.card.unei .card { margin: 8px 0 0; }
 }
 .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 /* 議会タブの絞り込み（いくつでも選べるので ✓ を付ける）と、委員会の枠 */
-.kchips .chip.on:not(:first-child)::before, .subbox .chip.on::before { content: "✓ "; font-size: 11px; }
+.kchips .chip.on:not(.all):not(.mychip)::before, .subbox .chip.on::before { content: "✓ "; font-size: 11px; }
 .subbox { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; margin: 2px 0 8px; }
 .subbox .sbh { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0 4px; font-size: 13px; }
 .subbox .sbh .muted { font-size: 12px; }
@@ -289,6 +289,11 @@ details.card.shuroku[open] > summary .count::after { content: " ▾"; }
 .shuroku-t td small { display: block; font-size: 11px; color: var(--muted); }
 .shuroku-t td.yet { color: #8a5a00; }
 .tag.yet { background: #f6ecd6; color: #7a5200; }
+.tag.setsu { background: #eceae4; color: #555; margin-right: 6px; }  /* 説明・報告の印（2026-12-10） */
+/* やりとりのカードの右上の札（要約あり／全文のみ。2026-12-10） */
+.tc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tc-top .tag { flex: none; }
+.tag.none { background: #eef0f2; color: var(--muted); }
 details.month > summary .count small { font-size: 12px; color: #8a5a00; }
 /* 議会タブ：会議録が一部まだの年に出す1行の帯（折り返さない） */
 .mada-obi { background: #fbefd2; color: #6b4700; font-size: 13px; border-radius: 8px; padding: 6px 10px; margin: -4px 0 8px;
@@ -338,3 +343,9 @@ details.zen > summary { padding: 6px 2px; }
 /* 下のタブの「保存」（しおりの印。2026-12-09） */
 .tabs a .i .bm { width: 18px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vertical-align: -3px; }
 .tabs a.on .i .bm { fill: currentColor; }
+/* わたしの所属（議会タブ・会議の画面。2026-12-10。色は本人が見本の案B「藍」を選んだ。site/mihon/my-iro.html） */
+.kchips .chip.mychip { border-color: #34557e; color: #34557e; }
+.kchips .chip.mychip.on { background: #34557e; border-color: #34557e; color: #fff; }
+.mycount { color: #34557e; font-weight: 700; }
+.tag.mine { background: #e4ecf5; color: #34557e; margin-right: 6px; }
+h2.myh { color: #34557e; }

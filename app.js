@@ -325,7 +325,9 @@ function snippet(text, q, n = 60) {
   const s = Math.max(0, r[0] - n), e = Math.min(text.length, r[1] + n);
   return (s > 0 ? "…" : "") + hl(text.slice(s, e), q) + (e < text.length ? "…" : "");
 }
-function askerLabel(t) { return t.asker ? `${t.asker} 議員` : "（市の説明・報告）"; }
+// 説明・報告は、会議録の言葉から読んだ見出し（head.ttl）を出す（2026-12-10。scripts/setsumei_head.py）
+function askerLabel(t) { return t.asker ? `${t.asker} 議員` : t.head ? t.head.ttl : "（市の説明・報告）"; }
+function speakers(t) { return [...new Set(t.items.map((i) => i[1] === "◆" ? `${i[2]} 議員` : i[3]))]; }
 function answerers(t) {
   return [...new Set(t.items.filter((i) => i[1] === "◎").map((i) => i[3]))];
 }
@@ -340,15 +342,19 @@ function topicCard(tp, opts = {}) {
     ${opts.full ? promises : ""}
   </a>`;
 }
-function threadCard(t) {
+function threadCard(t, opts = {}) {
   const m = IDX.meeting.get(t.meeting);
   const titles = t.topics.length
     ? `<div class="chips">${t.topics.map((tp) => `<span class="chip">${esc(tp.title)}</span>`).join("")}</div>`
-    : `<div class="muted">${esc(firstText(t).slice(0, 70))}…</div>`;
+    : t.head?.sub ? `<div class="muted">${esc(t.head.sub)}</div>`
+    : t.head ? "" : `<div class="muted">${esc(firstText(t).slice(0, 70))}…</div>`;
+  const who = t.head ? `<div class="meta"><span class="tag setsu">説明・報告</span>${esc(speakers(t).slice(0, 3).join("、"))}</div>`
+    : `<div class="meta">答弁：${esc(answerers(t).slice(0, 5).join("、"))}${answerers(t).length > 5 ? " ほか" : ""}</div>`;
+  // 右上に「要約あり／全文のみ」の札（2026-12-10 本人が見本の案Cを選んだ。site/mihon/youyaku-fuda.html）
   return `<a class="card" href="#/t/${t.id}">
-    <div class="meta">${date(m)}・${esc(m.label)}</div>
+    <div class="tc-top"><span class="meta">${!opts.noMine && isMine(t, MY?.kyoku) ? `<span class="tag mine">★ ${esc(MY.kyoku)}</span>` : ""}${date(m)}・${esc(m.label)}</span>${t.topics.length ? `<span class="tag">要約あり</span>` : `<span class="tag none">全文のみ</span>`}</div>
     <div class="ttl">${esc(askerLabel(t))}</div>
-    <div class="meta">答弁：${esc(answerers(t).slice(0, 5).join("、"))}${answerers(t).length > 5 ? " ほか" : ""}</div>
+    ${who}
     ${titles}
   </a>`;
 }
@@ -609,6 +615,13 @@ function meetingRole(m) {
       ? "前の年度の決算を調べる場です。委員会の結論のあと、次の臨時会（本会議）で決算を認定します。"
       : "翌年度の予算などを調べる場です。委員会で採決したあと、本会議で議決して決まります。";
   }
+  else if (m.kind === "本会議" && m.threads.length && m.threads.every((id) => IDX.thread.get(id).type === "説明")) {
+    // 議員の質問がない本会議の日（定例会の初日など）。2026-12-10
+    const ts = m.threads.map((id) => IDX.thread.get(id));
+    t = ts.some((x) => x.items.some((i) => i[3] === "市長"))
+      ? "この日は議員の質問はありません。市長が議案の中身を説明し、議会への報告などを聞く日です。質問と答弁は、このあとの日に行います。"
+      : "この日は議員の質問はありません。議案の採決や、報告・選任などを行う日です。";
+  }
   return t ? `<p class="note">${tl(t)}</p>` : "";
 }
 
@@ -791,7 +804,9 @@ function latestMeeting() {
 function meetingRow(m, label) {
   const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
-    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${m.threads.length ? `${m.threads.length}件` : "質疑なし"}${n ? `・要約${n}` : ""}</span></div>
+    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${KAIGI_MY && !label
+      ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
+      : `${m.threads.length ? `${m.threads.length}件` : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></div>
     <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
 }
 
@@ -819,10 +834,31 @@ function kaigiFilter(q) {
   for (const k in names) names[k] = [...names[k]].sort((a, b) => ord(a) - ord(b) || a.localeCompare(b, "ja"));
   // 種類の中で選んだ委員会（その年にないものは除く。何も選ばなければその種類の全部）
   const picked = (k) => (names[k] || []).filter((n) => subs.includes(n));
-  const ok = (m) => !kinds.length || (kinds.includes(m.kind) && (!picked(m.kind).length || picked(m.kind).includes(subName(m))));
-  return { kinds, subs, names, picked, ok };
+  const okKind = (m) => !kinds.length || (kinds.includes(m.kind) && (!picked(m.kind).length || picked(m.kind).includes(subName(m))));
+  // わたしの所属（2026-12-10 本人の希望）：その局のだれかが答えた会議だけ。会議録がまだの会議は、局の受け持ちの委員会なら出す
+  const my = q.get("my") === "1" && MY?.kyoku ? MY.kyoku : "";
+  const iin = my ? myIinkai(my) : null;
+  const ok = (m) => okKind(m) && (!my || (!m.threads ? iin.has(subName(m)) : myCount(m, my) > 0));
+  return { kinds, subs, names, picked, ok, my };
 }
-function kaigiHash(kinds, subs, extra = "") {
+// 局の受け持ちの常任委員会（市議会の委員会の所管）＋その年に局が答えたことのある委員会（特別委員会など）
+const KYOKU_IINKAI = {
+  "企画総務局": "総務委員会", "財政局": "総務委員会", "市民局": "総務委員会", "危機管理室": "総務委員会",
+  "経済観光局": "経済観光環境委員会", "環境局": "経済観光環境委員会",
+  "こども未来局": "こども文教委員会", "教育委員会": "こども文教委員会", "健康福祉局": "厚生委員会",
+  "都市整備局": "建設委員会", "道路交通局": "建設委員会",
+  "消防局": "消防上下水道委員会", "下水道局": "消防上下水道委員会", "水道局": "消防上下水道委員会",
+};
+function myIinkai(kyoku) {
+  const set = new Set(KYOKU_IINKAI[kyoku] ? [KYOKU_IINKAI[kyoku]] : []);
+  for (const m of D.meetings) if (SUB_KINDS.includes(m.kind) && myCount(m, kyoku) > 0) set.add(subName(m));
+  return set;
+}
+// その会議で、局のだれかが答えた（説明した）やりとりの数
+function myCount(m, kyoku) { return (m.threads || []).filter((id) => isMine(IDX.thread.get(id), kyoku)).length; }
+function isMine(t, kyoku) { return !!kyoku && (t.kyokus || []).includes(kyoku); }
+let KAIGI_MY = "";   // 議会の一覧を「わたしの所属」で絞っているときの局（件数の出し方を変える）
+function kaigiHash0(kinds, subs, extra = "") {
   const p = [];
   if (kinds.length) p.push(`kind=${kinds.map(enc).join(",")}`);
   if (kinds.length && subs.length) p.push(`sub=${subs.map(enc).join(",")}`);
@@ -832,7 +868,10 @@ function kaigiHash(kinds, subs, extra = "") {
 function kaigiChips(f) {
   const { kinds, subs, names, picked } = f;
   const toggle = (arr, x) => arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x];
-  let html = `<div class="chips kchips"><a class="chip ${kinds.length ? "" : "on"}" href="#/kaigi">すべて</a>${KAIGI_KINDS.map((k) => {
+  const kaigiHash = (k, s) => kaigiHash0(k, s, f.my ? "my=1" : "");
+  // 所属を登録している人だけ、先頭に「★わたしの所属」（ほかのボタンと組み合わせられる）
+  const myChip = MY?.kyoku ? `<a class="chip mychip ${f.my ? "on" : ""}" href="${kaigiHash0(kinds, subs, f.my ? "" : "my=1")}">★ わたしの所属</a>` : "";
+  let html = `<div class="chips kchips">${myChip}<a class="chip all ${kinds.length ? "" : "on"}" href="${kaigiHash([], [])}">すべて</a>${KAIGI_KINDS.map((k) => {
     const nk = toggle(kinds, k);
     // 種類を外したら、その中で選んでいた委員会も外す
     const ns = kinds.includes(k) ? subs.filter((s) => !(names[k] || []).includes(s)) : subs;
@@ -857,8 +896,10 @@ function toggleSubbox() {
 
 function kaigi(q) {
   setTab("kaigi");
+  LAST_KAIGI = { y: CUR, h: location.hash || "#/kaigi" };
   const f = kaigiFilter(q);
-  const kind = f.kinds.length ? f.kinds.join(",") + "|" + f.subs.join(",") : "すべて";
+  KAIGI_MY = f.my;
+  const kind = (f.kinds.length ? f.kinds.join(",") + "|" + f.subs.join(",") : "すべて") + (f.my ? "|my" : "");
   const list = D.meetings.filter(f.ok)
     .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day);
   // 開かれたのに会議録がまだ入っていない会議（議会カレンダーから）
@@ -886,7 +927,8 @@ function kaigi(q) {
   if (!MONTH_OPEN.has(key)) MONTH_OPEN.set(key, new Set(months.length ? [months[0].ym] : []));
   const open = MONTH_OPEN.get(key);
   for (const { ym, items, miss: ms } of months) {
-    const groups = meetingGroups(items);
+    // 月の並びは新しい順のまま、月の中の会議は古い日から（会期の進む順。2026-12-10 本人の希望）
+    const groups = meetingGroups([...items].sort((a, b) => a.day - b.day));
     const sub = groups.map((g) => g.short).join("・");
     const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
@@ -959,18 +1001,31 @@ function shortLabel(label, title) {
   return label.startsWith(base) ? label.slice(base.length).replace(/（.*?）$/, "").trim() || label : label;
 }
 const MONTH_OPEN = new Map(); // 開いている月（年と種類ごと。一覧に戻っても同じ形にする）
+// 最後に見た議会の一覧（絞り込みごと）。会議の画面の「‹ 議会の一覧」でそこへ戻る（2026-12-10 本人の希望）。見ていた位置は SCROLL が戻す
+let LAST_KAIGI = null;
+const kaigiBack = () => LAST_KAIGI && LAST_KAIGI.y === CUR ? LAST_KAIGI.h : "#/kaigi";
 
 function meeting(id) {
   setTab("kaigi");
   const m = IDX.meeting.get(id);
   if (!m) return home();
   const ts = m.threads.map((x) => IDX.thread.get(x));
-  view.innerHTML = `<a class="back" href="#/kaigi">‹ 議会の一覧</a>
+  view.innerHTML = `<a class="back" href="${kaigiBack()}">‹ 議会の一覧</a>
     <h1>${tl(m.label)}</h1><div class="muted">${date(m)}（${esc(m.no)}）</div>
     ${meetingRole(m)}
     ${sessionButton(m)}
     ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">令和6年から</span></a>` : ""}
-    ${ts.length ? agendaCards(ts) : noQA(m)}`;
+    ${ts.length ? myFirst(ts) : noQA(m)}`;
+}
+// 所属を登録していれば、その局が答えたやりとりを上にまとめ、印を付ける（2026-12-10）。
+// 特別委員会のテーマ別の段は順番に意味があるので、並べ替えずに印だけ付ける
+function myFirst(ts) {
+  const k = MY?.kyoku;
+  const mine = ts.filter((t) => isMine(t, k));
+  if (!mine.length || mine.length === ts.length || ts.some((t) => t.agenda)) return agendaCards(ts);
+  const rest = ts.filter((t) => !isMine(t, k));
+  return `<h2 class="myh">★ ${esc(k)}が答えたもの（${mine.length}件）</h2>${mine.map((t) => threadCard(t, { noMine: true })).join("")}
+    <h2>ほかのやりとり（${rest.length}件）</h2>${rest.map((t) => threadCard(t)).join("")}`;
 }
 // 質疑のない会議：本文（委員長の進行など）を読めるようにする（2026-12-09）
 function noQA(m) {
@@ -1052,7 +1107,8 @@ function thread(id, topicN, q) {
       </details>
     </div>`).join("");
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
-    <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : "市の説明・報告"}</h1>
+    <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
+    ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
     ${metaHTML}
     <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
     ${favMemoHTML(t.id)}
