@@ -795,19 +795,86 @@ function meetingRow(m, label) {
     <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
 }
 
+// 議会タブの絞り込み（2026-12-10）：種類はいくつでも選べる。予算・決算／常任委員会／特別委員会は、その中の委員会も選べる
+// アドレスは #/kaigi?kind=常任委員会,特別委員会&sub=建設委員会 の形。sub はその年に実際にあった委員会の名前（分科会は親の委員会にまとめる）
+const KAIGI_KINDS = ["本会議", "予算・決算", "常任委員会", "特別委員会", "議会運営委員会"];
+const SUB_KINDS = ["予算・決算", "常任委員会", "特別委員会"];
+const SUBBOX_STORE = "gikai-note-subbox"; // 委員会の枠をたたんでいるか
+const SUB_ORDER = ["予算特別", "決算特別", "総務", "経済観光環境", "こども文教", "厚生", "建設", "消防上下水道",
+  "大都市税財政", "安心社会づくり", "都市活性化"];
+const subName = (m) => m.label.replace(/\s*第\d+分科会/, "").replace(/（.*?）/g, "").trim();
+const subShort = (n) => n.endsWith("対策特別委員会") ? n.slice(0, -7) : n.replace(/委員会$/, "");
+function kaigiFilter(q) {
+  const csv = (v) => (v || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const kinds = csv(q.get("kind")).filter((k) => KAIGI_KINDS.includes(k));
+  const subs = csv(q.get("sub"));
+  // 種類ごとの委員会の名前（その年の会議録と、まだ入っていない会議から）
+  const names = {};
+  for (const m of [...D.meetings, ...(D.mikokai || [])]) {
+    if (!SUB_KINDS.includes(m.kind)) continue;
+    (names[m.kind] ||= new Set()).add(subName(m));
+  }
+  // 並びは市議会の名簿の順。知らない名前（年が変わって増えた委員会など）は後ろに
+  const ord = (n) => { const i = SUB_ORDER.findIndex((s) => n.startsWith(s)); return i < 0 ? 99 : i; };
+  for (const k in names) names[k] = [...names[k]].sort((a, b) => ord(a) - ord(b) || a.localeCompare(b, "ja"));
+  // 種類の中で選んだ委員会（その年にないものは除く。何も選ばなければその種類の全部）
+  const picked = (k) => (names[k] || []).filter((n) => subs.includes(n));
+  const ok = (m) => !kinds.length || (kinds.includes(m.kind) && (!picked(m.kind).length || picked(m.kind).includes(subName(m))));
+  return { kinds, subs, names, picked, ok };
+}
+function kaigiHash(kinds, subs, extra = "") {
+  const p = [];
+  if (kinds.length) p.push(`kind=${kinds.map(enc).join(",")}`);
+  if (kinds.length && subs.length) p.push(`sub=${subs.map(enc).join(",")}`);
+  if (extra) p.push(extra);
+  return `#/kaigi${p.length ? "?" + p.join("&") : ""}`;
+}
+function kaigiChips(f) {
+  const { kinds, subs, names, picked } = f;
+  const toggle = (arr, x) => arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x];
+  let html = `<div class="chips kchips"><a class="chip ${kinds.length ? "" : "on"}" href="#/kaigi">すべて</a>${KAIGI_KINDS.map((k) => {
+    const nk = toggle(kinds, k);
+    // 種類を外したら、その中で選んでいた委員会も外す
+    const ns = kinds.includes(k) ? subs.filter((s) => !(names[k] || []).includes(s)) : subs;
+    return `<a class="chip ${kinds.includes(k) ? "on" : ""}" href="${kaigiHash(nk, ns)}">${k}</a>`;
+  }).join("")}</div>`;
+  const lines = SUB_KINDS.filter((k) => kinds.includes(k) && (names[k] || []).length > 1);
+  if (!lines.length) return html;
+  const sel = lines.flatMap((k) => picked(k).map(subShort));
+  const closed = localStorage.getItem(SUBBOX_STORE) === "1";
+  const head = sel.length ? sel.join("・") : "委員会でしぼる（押さなければ全部）";
+  const short = { "予算・決算": "予算<br>決算", "常任委員会": "常任", "特別委員会": "特別" };
+  html += `<div class="subbox${closed ? " closed" : ""}"><div class="sbh"><span class="${sel.length ? "" : "muted"}">${esc(head)}</span>
+    <button type="button" class="tg" onclick="toggleSubbox()">${closed ? "ひらく ▾" : "たたむ ▴"}</button></div>
+    ${closed ? "" : lines.map((k) => `<div class="sbl"><span class="k">${short[k]}</span><div class="chips">${names[k].map((n) =>
+      `<a class="chip ${subs.includes(n) ? "on" : ""}" href="${kaigiHash(kinds, toggle(subs, n))}">${esc(subShort(n))}</a>`).join("")}</div></div>`).join("")}</div>`;
+  return html;
+}
+function toggleSubbox() {
+  localStorage.setItem(SUBBOX_STORE, localStorage.getItem(SUBBOX_STORE) === "1" ? "0" : "1");
+  kaigi(params().q);
+}
+
 function kaigi(q) {
   setTab("kaigi");
-  const kinds = ["すべて", "本会議", "予算・決算", "常任委員会", "特別委員会", "議会運営委員会"];
-  const kind = q.get("kind") || "すべて";
-  const list = D.meetings.filter((m) => kind === "すべて" || m.kind === kind)
+  const f = kaigiFilter(q);
+  const kind = f.kinds.length ? f.kinds.join(",") + "|" + f.subs.join(",") : "すべて";
+  const list = D.meetings.filter(f.ok)
     .sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day);
   // 開かれたのに会議録がまだ入っていない会議（議会カレンダーから）
-  const miss = (D.mikokai || []).filter((x) => kind === "すべて" || x.kind === kind).map((x) => ({ ...x, year: CUR, miss: true }))
+  const miss = (D.mikokai || []).filter(f.ok).map((x) => ({ ...x, year: CUR, miss: true }))
     .sort((a, b) => b.month - a.month || b.day - a.day);
-  let html = `<h1>議会</h1>${nenpyoHTML(q.get("nenpyo") === "1")}<div class="chips">${kinds.map((k) =>
-    `<a class="chip ${k === kind ? "on" : ""}" href="#/kaigi?kind=${enc(k)}">${k}</a>`).join("")}</div>`;
-  if (kind === "特別委員会" && COMMON.themes) html += `<h2>テーマ別に見る</h2>${Object.keys(COMMON.themes).map((n) =>
-    `<a class="card row" href="#/iin/${enc(n)}"><span class="ttl">${esc(n)}</span><span class="count">令和6年から</span></a>`).join("")}<h2>会議の一覧</h2>`;
+  // その年に会議録がまだ入っていない会議があれば、見出しの下に1行の帯で知らせる（2026-12-10 本人の希望・案A。スマホで折り返さない長さに）
+  const nMiss = (D.mikokai || []).length;
+  const obi = nMiss ? `<p class="mada-obi">⚠ ${wareki(CUR)}は、会議録の一部が市の公開待ちです</p>` : "";
+  let html = `<h1>議会</h1>${obi}${nenpyoHTML(q.get("nenpyo") === "1")}${kaigiChips(f)}`;
+  // 特別委員会だけを選んだときは、テーマ別の入口も出す（委員会を選んでいればその委員会だけ）
+  if (f.kinds.length === 1 && f.kinds[0] === "特別委員会" && COMMON.themes) {
+    const pk = f.picked("特別委員会");
+    const th = Object.keys(COMMON.themes).filter((n) => !pk.length || pk.includes(n));
+    if (th.length) html += `<h2>テーマ別に見る</h2>${th.map((n) =>
+      `<a class="card row" href="#/iin/${enc(n)}"><span class="ttl">${esc(n)}</span><span class="count">令和6年から</span></a>`).join("")}<h2>会議の一覧</h2>`;
+  }
   // 月ごとに分け、見出しをたためるようにする。見出しの下にその月の会議名を小さく出す。「すべて」のときは、2回以上ある会議のまとまりを1つのカードにたたむ
   const months = [];
   for (const m of [...list, ...miss].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)) {
@@ -825,10 +892,11 @@ function kaigi(q) {
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
       <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
         <span class="msub">${esc(sub || missNames(ms))}</span></span><span class="count">${items.length ? `${items.length}件` : ""}${ms.length ? `<small>${items.length ? "・" : ""}まだ${ms.length}</small>` : ""}</span></summary>
-      ${groups.map((g) => kind !== "すべて" || g.items.length === 1 ? g.items.map(meetingRow).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
+      ${groups.map((g) => kind !== "すべて" || g.items.length === 1 ? g.items.map((m) => meetingRow(m)).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
       ${ms.length ? missCard(ms, `${ym}|miss`, open, !items.length) : ""}
     </details>`;
   }
+  if (!months.length) html += `<p class="muted">${wareki(CUR)}は、選んだ会議がありません。</p>`;
   view.innerHTML = html;
   view.querySelectorAll("details.month, details.grp").forEach((d) => d.addEventListener("toggle", (e) => {
     e.stopPropagation();
