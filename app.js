@@ -177,8 +177,17 @@ function buildIndex(data) {
   }
   IDX.tags = countBy(IDX.topics.flatMap((tp) => tp.tags || []));
   IDX.meibo = new Map(COMMON.meibo.members.map((g) => [g.name, g]));
+  // 任期ごとの名簿（新しい任期が先）。名前 → [{n: 任期, g: その任期での議員}]
+  IDX.ninki = new Map();
+  for (const n of COMMON.ninki || []) for (const g of n.members) {
+    if (!IDX.ninki.has(g.name)) IDX.ninki.set(g.name, []);
+    IDX.ninki.get(g.name).push({ n, g });
+  }
   return IDX;
 }
+const ninkiLabel = (n) => n.id.replace("-", "〜") + "年";
+// 任期での区・会派（「2019〜2023年・東区・自民党・市民クラブ」など）
+const ninkiSub = ({ n, g }, withLabel = true) => [withLabel ? ninkiLabel(n) : "", g.ku, g.kaiha].filter(Boolean).join("・");
 const countBy = (arr) => [...arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
 
 /* ---------- 用語集（言葉をタップすると下から説明が出る） ---------- */
@@ -792,7 +801,9 @@ function qhistHTML() {
 function memberHits(v) {
   const s = v.trim().replace(/\s/g, "");
   if (s.length < 2) return [];
-  const all = [...IDX.meibo.values(), ...[...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n)).map((n) => ({ name: n }))];
+  const past = [...IDX.ninki.entries()].filter(([n]) => !IDX.meibo.has(n)).map(([, a]) => a[0].g);
+  const all = [...IDX.meibo.values(), ...past,
+    ...[...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n) && !IDX.ninki.has(n)).map((n) => ({ name: n }))];
   const ok = (g) => g.name.replace(/\s/g, "").includes(s) || (g.yomi || "").replace(/\s/g, "").includes(s);
   return all.filter((g) => g.name === s).concat(all.filter((g) => g.name !== s && ok(g))).slice(0, 5);
 }
@@ -1134,7 +1145,11 @@ function thread(id, topicN, q) {
 function giin(q) {
   setTab("giin");
   const by = q.get("by") || "ku";
-  const members = D.meibo.members;
+  // 任期のボタン（任期が2つ以上あるときだけ）。nk が空なら今の名簿
+  const terms = (COMMON.ninki || []).filter((n) => !n.genzai);
+  const nk = terms.find((n) => n.id === q.get("nk"));
+  const members = nk ? nk.members : D.meibo.members;
+  const qs = (o) => "#/giin?" + new URLSearchParams(Object.entries({ by, ...(nk ? { nk: nk.id } : {}), ...o }).filter(([, v]) => v)).toString();
   const groups = new Map();
   for (const g of members) {
     const k = by === "kaiha" ? g.kaiha : g.ku;
@@ -1148,17 +1163,38 @@ function giin(q) {
       <span class="meta"> ${esc(sub)}</span></span><span class="count">質問${ts.length}・要約${n}</span></a>`;
   };
   let html = `<h1>議員</h1>
-    <div class="chips"><a class="chip ${by === "ku" ? "on" : ""}" href="#/giin?by=ku">区別</a>
-    <a class="chip ${by === "kaiha" ? "on" : ""}" href="#/giin?by=kaiha">会派別</a></div>
-    <p class="muted">名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。質問の数は、会議録の「やりとり」の数です。</p>`;
+    ${terms.length ? `<div class="chips"><a class="chip ${nk ? "" : "on"}" href="${qs({ nk: "" })}">今の議員</a>
+      ${terms.map((n) => `<a class="chip ${nk === n ? "on" : ""}" href="${qs({ nk: n.id })}">${esc(ninkiLabel(n))}の任期</a>`).join("")}</div>` : ""}
+    <div class="chips"><a class="chip ${by === "ku" ? "on" : ""}" href="${qs({ by: "ku" })}">区別</a>
+    <a class="chip ${by === "kaiha" ? "on" : ""}" href="${qs({ by: "kaiha" })}">会派別</a></div>
+    <p class="muted">${nk
+      ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの）。質問の数は、${wareki(CUR)}の会議録の「やりとり」の数です。`
+      : `名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。質問の数は、会議録の「やりとり」の数です。`}</p>`;
   for (const [k, gs] of groups) {
     html += `<h2>${esc(k)}（${gs.length}人）</h2>` + gs.map((g) =>
       row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + (g.yaku ? `・${g.yaku}` : ""))).join("");
   }
-  const others = [...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n));
-  if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">今の名簿に載っていない人（退職など）です。</p>` +
-    others.map((n) => row(n, "")).join("");
+  const others = nk ? [] : [...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n));
+  const otherSub = (n) => {
+    const t = (IDX.ninki.get(n) || [])[0];
+    return t ? ninkiSub(t) + (t.g.made ? `・任期の途中で退任（${t.g.made}）` : "") : "";
+  };
+  if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">今の名簿に載っていない人です。わかる人は、議員だったときの任期・区・会派を出しています。</p>` +
+    others.map((n) => row(n, otherSub(n))).join("");
   view.innerHTML = html;
+}
+
+// 今の名簿にいない議員：いちばん新しい任期での区・会派
+function memberPast(name) {
+  const t = (IDX.ninki.get(name) || [])[0];
+  if (!t) return "今の名簿にはいません";
+  return `${esc(ninkiLabel(t.n))}の任期の議員（${esc(ninkiSub(t, false))}${t.g.made ? `。任期の途中で退任：${esc(t.g.made)}` : ""}）` + (t.g.yomi ? `（${esc(t.g.yomi)}）` : "");
+}
+// 2つ以上の任期にいる人は、任期ごとの区・会派を並べる
+function memberTerms(name) {
+  const ts = IDX.ninki.get(name) || [];
+  if (ts.length < 2) return "";
+  return `<div class="meta">任期：${ts.map((t) => esc(`${ninkiLabel(t.n)}（${ninkiSub(t, false)}）`)).join("／")}</div>`;
 }
 
 function member(name) {
@@ -1171,7 +1207,8 @@ function member(name) {
   const tps = ts.flatMap((t) => t.topics);
   view.innerHTML = `<a class="back" href="#/giin">‹ 議員の一覧</a>
     <h1>${esc(name)} 議員</h1>
-    <div class="muted">${g ? `${esc(g.ku)}・${esc(g.kaiha)}${g.yaku ? "・" + esc(g.yaku) : ""}（${esc(g.yomi)}）` : "今の名簿にはいません"}</div>
+    <div class="muted">${g ? `${esc(g.ku)}・${esc(g.kaiha)}${g.yaku ? "・" + esc(g.yaku) : ""}（${esc(g.yomi)}）` : memberPast(name)}</div>
+    ${memberTerms(name)}
     ${profileHtml(name)}
     <p class="muted">ここから下は${wareki(CUR)}の分です（右上で年を切り替えられます）。</p>
     ${tps.length ? `<h2>要約のある論点（${tps.length}）</h2>` : ""}
@@ -1189,11 +1226,10 @@ function profileHtml(name) {
   if (!p) return "";
   const role = (s) => s.replace(/（(委員長|副委員長|代表|副代表)）/, ' <span class="tag">$1</span>');
   const months = (ms) => ms.length === 1 ? `${ms[0]}月` : `${ms[0]}〜${ms[ms.length - 1]}月`;
-  let h = `<div class="card prof">
-    ${p.birth || p.ki ? `<div class="row"><span>${p.birth ? `${esc(p.birth)}生まれ` : ""}</span><span>${p.ki ? `${esc(p.ki)}目` : ""}</span></div>` : ""}
+  const top = `${p.birth || p.ki ? `<div class="row"><span>${p.birth ? `${esc(p.birth)}生まれ` : ""}</span><span>${p.ki ? `${esc(p.ki)}目` : ""}</span></div>` : ""}
     ${(p.now || []).length ? `<div class="meta">今の所属</div><ul class="plist">${p.now.map((s) => `<li>${role(esc(s))}</li>`).join("")}</ul>` : ""}
-    ${p.url ? `<a class="meta" href="${esc(p.url)}" target="_blank" rel="noopener">市議会の議員紹介のページ ›</a>` : ""}
-  </div>`;
+    ${p.url ? `<a class="meta" href="${esc(p.url)}" target="_blank" rel="noopener">市議会の議員紹介のページ ›</a>` : ""}`;
+  let h = top.trim() ? `<div class="card prof">${top}</div>` : "";   // 前の議員など、中身がないときは空の枠を出さない
   if ((p.rireki || []).length) {
     const byY = new Map();
     for (const r of p.rireki) {
