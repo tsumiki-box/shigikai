@@ -119,7 +119,10 @@ details.card.unei .card { margin: 8px 0 0; }
 .st-説明 { background: #eeeeee; color: #555; }
 .st-答えを控える { background: #ece6f3; color: #5b4580; }
 
-.topic { border-left: 4px solid var(--accent); }
+/* 論点のカードの上の行：日付と会議は札、議員名は太字（2026-12-10 本人が案Cを選んだ。左の緑の縦線は外した） */
+.topic .tp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.topic .tp-head .fuda { background: #e9eef2; color: var(--navy); font-size: 12px; border-radius: 6px; padding: 2px 8px; }
+.topic .tp-head .who { font-weight: bold; color: var(--navy); font-size: 14px; }
 .topic .qa { margin: 6px 0 0; font-size: 15px; }
 .topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
 /* 答弁書のくわしさの要約 */
@@ -336,6 +339,9 @@ details.zen > summary { padding: 6px 2px; }
 .my-ck .ck { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 15px; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); }
 .my-ck .box { width: 20px; height: 20px; flex: none; border: 1.5px solid var(--line); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #fff; }
 .my-ck .ck.on .box { background: var(--navy); border-color: var(--navy); color: #fff; }
+.my-ck .ck .meta { font-size: 12px; }
+.my-ck .ck.old { color: var(--muted, #777); }
+.my-h3 { font-size: 14px; margin: 16px 0 4px; color: var(--navy); }
 .my-btns { display: flex; gap: 8px; margin: 18px 0; }
 .my-btns .more { flex: 1; margin: 0; }
 .my-save { background: var(--navy); color: #fff; border-color: var(--navy); }
@@ -349,3 +355,5 @@ details.zen > summary { padding: 6px 2px; }
 .mycount { color: #34557e; font-weight: 700; }
 .tag.mine { background: #e4ecf5; color: #34557e; margin-right: 6px; }
 h2.myh { color: #34557e; }
+/* 議案の画面の「ほかの資料」（説明資料PDF。2026-12-10） */
+details.npdf > summary { color: var(--accent); font-size: 14px; margin: 6px 0; cursor: pointer; }

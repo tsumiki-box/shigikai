@@ -146,7 +146,15 @@ async function loadAllYears() {
 }
 
 /* ---------- 索引 ---------- */
+// 委員長報告・決議案の説明など、議員の発言なのに会議録の印が「◎」（答弁）のもの（5年で48件）は、
+// 答弁ではなく真ん中の普通の発言（○）にする。☆も付かず、局の答弁にも数えない（2026-12-10 本人の希望）
+function fixMemberMarks(data) {
+  const fix = (i) => { if (i[1] === "◎" && i[3] === "議員") i[1] = "○"; };
+  for (const t of data.threads) t.items.forEach(fix);
+  for (const m of data.meetings) (m.speeches || []).forEach(fix);
+}
 function buildIndex(data) {
+  fixMemberMarks(data);
   const IDX = {};
   for (const m of data.meetings) ALL.meeting.set(m.id, m);
   for (const t of data.threads) ALL.thread.set(t.id, t);
@@ -338,7 +346,7 @@ function snippet(text, q, n = 60) {
 }
 // 説明・報告は、会議録の言葉から読んだ見出し（head.ttl）を出す（2026-12-10。scripts/setsumei_head.py）
 function askerLabel(t) { return t.asker ? `${t.asker} 議員` : t.head ? t.head.ttl : "（市の説明・報告）"; }
-function speakers(t) { return [...new Set(t.items.map((i) => i[1] === "◆" ? `${i[2]} 議員` : i[3]))]; }
+function speakers(t) { return [...new Set(t.items.map((i) => i[1] === "◆" || i[3] === "議員" ? `${i[2]} 議員` : i[3]))]; }
 function answerers(t) {
   return [...new Set(t.items.filter((i) => i[1] === "◎").map((i) => i[3]))];
 }
@@ -347,7 +355,7 @@ function topicCard(tp, opts = {}) {
   const promises = (tp.promises || []).length
     ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : "";
   return `<a class="card topic" href="#/t/${t.id}/${tp._n}">
-    <div class="meta">${date(m)}・${esc(m.label)}${opts.noAsker ? "" : "・" + esc(askerLabel(t))}</div>
+    <div class="tp-head"><span class="fuda">${date(m)}・${esc(m.label)}</span>${opts.noAsker ? "" : `<span class="who">${esc(askerLabel(t))}</span>`}</div>
     <div class="row"><span class="ttl">${hl(tp.title, opts.q)}</span>${stanceBadges(tp.stance)}</div>
     <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${opts.full ? hl(tp.answer, opts.q) : snippet(tp.answer, opts.q || "", 50)}</div>
     ${opts.full ? promises : ""}
@@ -372,7 +380,7 @@ function threadCard(t, opts = {}) {
 function firstText(t) { const q = t.items.find((i) => i[1] === "◆") || t.items[0]; return q ? q[5] : ""; }
 const LONG = 700;
 function speechHTML(i, opts = {}) {
-  const who = i[1] === "◆" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
+  const who = i[1] === "◆" || i[3] === "議員" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
   const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
   const body = (s) => (opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
@@ -648,6 +656,17 @@ function voteTable(votes, kaiha, notes) {
     ${(notes || []).length ? `<div class="meta">${esc(notes.join("、"))}</div>` : ""}</div>`;
 }
 
+// 市の説明資料（PDF）へのリンク（2026-12-10）。資料は議会ごとなので、その議会の分を出す。
+// 議案ごとの説明と金額が載っている「〜提出案件」をそのまま出し、予算の資料などは「ほかの資料」にたたむ
+function npdfHTML(s) {
+  const ps = s.npdf || [];
+  if (!ps.length) return "";
+  const a = ([label, url]) => `<a class="card" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}<span class="meta">（PDF）</span> ↗</a>`;
+  const main = ps.filter((p) => p[0].includes("提出案件")), rest = ps.filter((p) => !p[0].includes("提出案件"));
+  return `${(main.length ? main : rest).map(a).join("")}
+    ${main.length ? `<p class="muted">議案ごとの説明と金額は「提出案件」のPDFに載っています（この議会の議案がまとめて1つのPDFに入っています）。</p>` : ""}
+    ${main.length && rest.length ? `<details class="npdf"><summary>ほかの資料（予算の概要など${rest.length}件）</summary>${rest.map(a).join("")}</details>` : ""}`;
+}
 function gianItem(sid, idx) {
   setTab("gian");
   const s = (D.giketsu || []).find((x) => x.id === sid);
@@ -665,6 +684,7 @@ function gianItem(sid, idx) {
   for (const a of it.amendments || []) html += `<h2>この議案に対する修正案</h2><p class="muted">修正案が可決されたかどうかは、元のPDFか会議録で確かめてください。</p>${voteTable(a.votes, s.kaiha, a.notes)}`;
   html += `<h2>関連</h2>
     <a class="card" href="#/search?q=${enc(kw)}">会議録で「${esc(kw)}」を探す</a>
+    ${it.kind === "議案" ? npdfHTML(s) : ""}
     ${s.naiyo && it.kind === "議案" ? `<a class="card" href="${esc(s.naiyo)}" target="_blank" rel="noopener">議案の内容（市のページ）↗</a>` : ""}
     <p class="note">賛否は会派ごとです。「一部反対」は、その会派の一部の議員が反対したことを示します（だれかはPDFに書かれていません）。</p>`;
   view.innerHTML = html;
@@ -715,7 +735,6 @@ let ABOUT_OPEN = false;
 function home() {
   setTab("home");
   const hasSum = IDX.topics.length > 0;
-  const nFav = Object.keys(FAV.items).length;
   view.innerHTML = `
     <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
       <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
@@ -730,7 +749,6 @@ function home() {
       ${aboutHTML()}
       ${shurokuHTML()}
       ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
-      ${nFav ? "" : `<p class="note">答弁の ☆ を押すと、名前を付けたフォルダに分けて保存できます（このスマホの中だけに保存）。</p>`}
       <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
       要約があるのは、市長・副市長と道路交通局の答弁です（令和7年は都市整備局も）。年は右上で切り替えます。</p>
       ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
@@ -1127,7 +1145,7 @@ function thread(id, topicN, q) {
     ${favMemoHTML(t.id)}
     ${t.topics.length ? `<h2>論点の要約（AI）</h2>${topicsHTML}` :
       (t.type === "説明"
-        ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`
+        ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>` : `<p class="note">これは委員長の報告や、議員による議案の説明などの部分です。市の答弁はありません。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`)
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
     <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
@@ -1271,16 +1289,21 @@ function kyoku(name, q) {
   setTab("home");
   const k = IDX.kyoku.get(name);
   if (!k) return toben();
-  const role = q.get("role") || "";
+  // 役職はいくつも選べる（「|」でつなぐ）。並びは役職の上の順（市長→局長→部長→課長、同じ位なら回数の多い順）。2026-12-10
+  const sel = new Set((q.get("role") || "").split("|").filter(Boolean));
+  const role = [...sel].join("|");
   const stance = q.get("stance") || "";
-  const roles = [...k.roles].sort((a, b) => b[1] - a[1]);
+  const roles = [...k.roles].sort((a, b) => roleRank(a[0]) - roleRank(b[0]) || b[1] - a[1]);
   const link = (r, s) => `#/k/${enc(name)}?role=${enc(r)}&stance=${enc(s)}`;
+  const toggle = (r) => { const n = new Set(sel); n.has(r) ? n.delete(r) : n.add(r); return [...n].join("|"); };
+  const hasRole = (answerer) => String(answerer).split("、").some((a) => sel.has(a));
   let html = `<a class="back" href="#/">‹ ホーム</a><h1>${esc(name)}</h1>
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
-    ${roles.map(([r, n]) => `<a class="chip ${r === role ? "on" : ""}" href="${link(r, stance)}">${esc(r)} ${n}</a>`).join("")}</div>`;
+    ${roles.map(([r, n]) => `<a class="chip ${sel.has(r) ? "on" : ""}" href="${link(toggle(r), stance)}">${esc(r)} ${n}</a>`).join("")}</div>
+    ${roles.length > 1 ? `<p class="muted">役職はいくつも選べます。もう一度押すと外れます。</p>` : ""}`;
   if (SUMMARY_KYOKU.includes(name) && IDX.topics.length) {
     let tps = IDX.topics.filter((tp) => tp._kyoku.includes(name));
-    if (role) tps = tps.filter((tp) => tp.answerer.includes(role));
+    if (sel.size) tps = tps.filter((tp) => hasRole(tp.answerer));
     if (stance) tps = tps.filter((tp) => tp._stances.some((s) => s.startsWith(stance)));
     tps.sort(byDateDesc);
     html += `<h2>答弁の姿勢</h2><div class="chips"><a class="chip ${stance ? "" : "on"}" href="${link(role, "")}">すべて</a>
@@ -1292,7 +1315,7 @@ function kyoku(name, q) {
     const ans = [];
     for (const id of k.threads) {
       const t = IDX.thread.get(id);
-      for (const i of t.items) if (i[1] === "◎" && i[4] === name && (!role || i[3] === role)) ans.push([t, i]);
+      for (const i of t.items) if (i[1] === "◎" && i[4] === name && (!sel.size || sel.has(i[3]))) ans.push([t, i]);
     }
     ans.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
     html += `<p class="note">この局の答弁には要約がありません。全文から抜き出して並べています。</p><h2>答弁（${ans.length}）</h2><div id="list"></div>`;
@@ -1356,7 +1379,7 @@ function hlRe(s, re) {
 }
 let MY = null;
 try { MY = JSON.parse(localStorage.getItem(MY_STORE) || "null"); } catch (e) { MY = null; }
-let MY_MODE = "roles";   // roles＝選んだ役職だけ／all＝局全体
+let MY_MODE = "roles";   // roles＝登録した役職だけ／all＝局の全員（ボタンの文字は 2026-12-10 本人が案B）
 function myItems(mode = MY_MODE) {
   if (!MY) return [];
   const roles = mode === "all" ? [] : MY.roles;
@@ -1438,7 +1461,7 @@ function myRankChips(all, after) {
 function reEsc(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function myModeChips(after) {
   const b = (v, label) => `<button type="button" class="chip ${MY_MODE === v ? "on" : ""}" onclick="MY_MODE='${v}';${after}">${label}</button>`;
-  return MY.roles.length ? `<div class="chips">${b("roles", `選んだ役職（${MY.roles.length}）`)}${b("all", "局全体")}</div>` : "";
+  return MY.roles.length ? `<div class="chips">${b("roles", `登録した${MY.roles.length}つの役職`)}${b("all", `${esc(MY.kyoku)}の全員`)}</div>` : "";
 }
 function myNote() {
   const notes = [];
@@ -1472,13 +1495,28 @@ function mySet() {
   setTab("home");
   if (!MY_DRAFT) MY_DRAFT = MY ? JSON.parse(JSON.stringify(MY)) : { kyoku: "", roles: [], themes: [] };
   const d = MY_DRAFT;
-  const idxs = [...YEARS.values()].map((e) => e.idx);   // 読み込んだ年すべての役職・テーマを出す
+  const idxs = [...YEARS.values()].map((e) => e.idx);   // 読み込んだ年すべてのテーマを出す
+  // 局と役職は、開いた年に関係なく全部の年から出す（data.json の roles：局→役職→{年:回数}。2026-12-10）
+  // 年ごとに部署の名前が変わるので、昔の名前の役職にもチェックできるように
+  const RT = COMMON.roles || {};
   const kyokus = new Map();
-  for (const ix of idxs) for (const [k, v] of ix.kyoku) if (k !== MAYOR) kyokus.set(k, (kyokus.get(k) || 0) + v.answers);
+  for (const [k, rs0] of Object.entries(RT)) if (k !== MAYOR) kyokus.set(k, Object.values(rs0).reduce((s, v) => s + Object.values(v).reduce((a, b) => a + b, 0), 0));
+  for (const ix of idxs) for (const [k, v] of ix.kyoku) if (k !== MAYOR && !RT[k]) kyokus.set(k, (kyokus.get(k) || 0) + v.answers);
   const ks = [...kyokus].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  const roles = new Map();
-  for (const ix of idxs) for (const [r, n] of (ix.kyoku.get(d.kyoku)?.roles || [])) roles.set(r, (roles.get(r) || 0) + n);
-  const rs = [...roles].sort((a, b) => (b[0].endsWith("局長") - a[0].endsWith("局長")) || (b[0].endsWith("部長") - a[0].endsWith("部長")) || b[1] - a[1]);
+  const byYear = new Map(Object.entries(RT[d.kyoku] || {}));   // 役職 → {年:回数}
+  if (!RT[d.kyoku]) for (const [y, e] of YEARS) for (const [r, n] of (e.idx.kyoku.get(d.kyoku)?.roles || [])) {
+    if (!byYear.has(r)) byYear.set(r, {});
+    byYear.get(r)[y] = n;
+  }
+  const rank = (r) => r.endsWith("局長") ? 0 : r.endsWith("部長") ? 1 : 2;
+  const roleRows = [...byYear].map(([r, v]) => {
+    const ys = Object.keys(v).map(Number).sort((a, b) => a - b), r0 = ys.map((y) => y - 2018);
+    const span = r0.length > 1 && r0.at(-1) - r0[0] === r0.length - 1 ? `令和${r0[0]}〜${r0.at(-1)}年` : `令和${r0.join("・")}年`;
+    return { r, cur: v[CUR] || 0, total: ys.reduce((s, y) => s + v[y], 0), span };
+  });
+  const nowRs = roleRows.filter((x) => x.cur).sort((a, b) => rank(a.r) - rank(b.r) || b.cur - a.cur);
+  const oldRs = roleRows.filter((x) => !x.cur).sort((a, b) => rank(a.r) - rank(b.r) || b.total - a.total);
+  const ckRow = (x, old) => `<button type="button" class="ck ${old ? "old" : ""} ${d.roles.includes(x.r) ? "on" : ""}" data-r="${esc(x.r)}"><span class="box">${ck(d.roles.includes(x.r))}</span><span>${esc(x.r)}<br><span class="meta">${x.span}・${x.total}回${old ? "" : `（${wareki(CUR)}は${x.cur}回）`}</span></span></button>`;
   const tags = new Map();
   for (const ix of idxs) for (const [g, n] of ix.tags) tags.set(g, (tags.get(g) || 0) + n);
   const ts = [...tags].sort((a, b) => b[1] - a[1]).map(([g]) => g);
@@ -1488,12 +1526,15 @@ function mySet() {
     <h2>局</h2>
     <select class="my-sel" onchange="MY_DRAFT={kyoku:this.value,roles:[],themes:[...(MY_THEMES[this.value]||[])]};mySet()">
       <option value="">選んでください</option>${ks.map((k) => `<option ${k === d.kyoku ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-    ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">自分・上司・関係する課を選びます。選ばなければ局全体を出します。（）は答弁の回数</p>
-      <div class="my-ck">${rs.map(([r, n]) => `<button type="button" class="ck ${d.roles.includes(r) ? "on" : ""}" data-r="${esc(r)}"><span class="box">${ck(d.roles.includes(r))}</span>${esc(r)} <span class="meta">（${n}）</span></button>`).join("")}</div>
+    ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">自分・上司・関係する課を選びます。選ばなければ局全体を出します。選んだ役職は、どの年を見ているときも使います。</p>
+      <h3 class="my-h3">${wareki(CUR)}に答弁した役職</h3>
+      <div class="my-ck">${nowRs.map((x) => ckRow(x, false)).join("") || `<p class="muted">ありません。</p>`}</div>
+      ${oldRs.length ? `<h3 class="my-h3">ほかの年だけの役職</h3><p class="muted">${wareki(CUR)}には答弁していない役職です。部署の名前が変わる前の分も見たいときに選びます。</p>
+      <div class="my-ck">${oldRs.map((x) => ckRow(x, true)).join("")}</div>` : ""}
       <h2>テーマで絞る</h2><p class="muted">市長・副市長の答弁は、次のテーマに当たるものだけ入れます。何も選ばなければ入れません。AIの要約がない年は、本文の言葉で拾います。</p>
       <div class="chips">${ts.map((g) => `<button type="button" class="chip ${d.themes.includes(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>
       <div class="my-ck"><button type="button" class="ck ${d.kTheme !== false ? "on" : ""}" id="myKT"><span class="box">${ck(d.kTheme !== false)}</span>${esc(d.kyoku)}長の答弁も、このテーマで絞る</button></div>
-      <p class="muted">局長は局のすべての部の答弁をするので、自分の部に関係する分だけにできます。「局全体」で見るときは絞りません。</p>` : ""}
+      <p class="muted">局長は局のすべての部の答弁をするので、自分の部に関係する分だけにできます。「${esc(d.kyoku)}の全員」で見るときは絞りません。</p>` : ""}
     <div class="my-btns">${MY ? `<button type="button" class="more" id="myDel">登録をやめる</button>` : ""}
       <button type="button" class="more my-save" id="mySave" ${d.kyoku ? "" : "disabled"}>保存</button></div>`;
   view.querySelectorAll(".ck").forEach((b) => b.onclick = () => {
