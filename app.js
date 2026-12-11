@@ -370,6 +370,9 @@ function topicCard(tp, opts = {}) {
 }
 // 討論（採決の前に議員が賛成・反対の理由を述べるもの。市の答弁なし）の札（2026-12-11）
 const TOURON_TAG = `<span class="tag touron">討論</span>市の答弁なし`;
+// 修正案の説明（議員が出した修正案の趣旨説明。市の答弁なし）の札と、議員の発言だけのやりとりの印（2026-12-11）
+const SHUUSEI_TAG = `<span class="tag touron">修正案の説明</span>市の答弁なし`;
+const noAnswer = (t) => !t.head && !answerers(t).length;
 function threadCard(t, opts = {}) {
   const m = IDX.meeting.get(t.meeting);
   const titles = t.topics.length
@@ -378,6 +381,8 @@ function threadCard(t, opts = {}) {
     : t.head ? "" : `<div class="muted">${esc(firstText(t).slice(0, 70))}…</div>`;
   const who = t.head ? `<div class="meta"><span class="tag setsu">説明・報告</span>${esc(speakers(t).slice(0, 3).join("、"))}</div>`
     : t.touron ? `<div class="meta">${TOURON_TAG}</div>`
+    : t.shuusei ? `<div class="meta">${SHUUSEI_TAG}</div>`
+    : noAnswer(t) ? `<div class="meta">市の答弁なし</div>`
     : `<div class="meta">答弁：${esc(answerers(t).slice(0, 5).join("、"))}${answerers(t).length > 5 ? " ほか" : ""}</div>`;
   // 右上に「要約あり／全文のみ」の札（2026-12-10 本人が見本の案Cを選んだ。site/mihon/youyaku-fuda.html）
   return `<a class="card" href="#/t/${t.id}" data-t="${t.id}">
@@ -853,8 +858,8 @@ function latestMeeting() {
 
 // 会議の件数を中身ごとに「質問4・討論1・説明1」（2026-12-11 本人が見本 site/mihon/touron.html の案Aを選んだ）
 function kindCounts(m) {
-  const c = { 質問: 0, 討論: 0, 説明: 0 };
-  for (const id of m.threads) { const t = IDX.thread.get(id); c[t.touron ? "討論" : t.type === "説明" ? "説明" : "質問"]++; }
+  const c = { 質問: 0, 討論: 0, 修正案: 0, 説明: 0 };
+  for (const id of m.threads) { const t = IDX.thread.get(id); c[t.touron ? "討論" : t.shuusei ? "修正案" : t.type === "説明" ? "説明" : "質問"]++; }
   return Object.entries(c).filter(([, v]) => v).map(([k, v]) => k + v).join("・");
 }
 function meetingRow(m, label) {
@@ -1225,7 +1230,7 @@ function thread(id, topicN, q) {
     `<li><a href="#tp${n}" data-tp="${n}">${esc(tp.title)}</a></li>`).join("")}</ol></nav>` : "";
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
-    ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : ""}
+    ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : t.shuusei ? `<div class="muted">${SHUUSEI_TAG}</div>` : ""}
     ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
     ${metaHTML}
     <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
@@ -1234,6 +1239,8 @@ function thread(id, topicN, q) {
       (t.type === "説明"
         ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>` : `<p class="note">これは委員長の報告や、議員による議案の説明などの部分です。市の答弁はありません。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`)
         : t.touron ? `<p class="note">${tl("これは討論です。採決の前に、議員が議案などに賛成か反対かと、その理由を述べるもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。", seen)}</p>`
+        : t.shuusei ? `<p class="note">これは議員が出した修正案の説明（趣旨説明）です。市が出した議案の一部を改める案を、提案した議員が説明するもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。</p>`
+        : noAnswer(t) ? `<p class="note">このやりとりは議員の発言だけで、市の答弁はありません（議会の運営についての話し合い、あいさつなど）。そのため要約もしていません。</p>`
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
     <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
@@ -1942,7 +1949,7 @@ function favPage(fid, q) {
     <a class="favlink" href="${favHash(it.k)}">
       <div class="meta">${esc(snapDate(it.s))}・${esc(it.s.label)}${it.s.asker ? "・" + esc(it.s.asker) + " 議員" : ""}</div>
       <div class="row"><span class="ttl">${esc(it.s.title)}</span>${it.s.stance ? stanceBadges(it.s.stance) : ""}</div>
-      <div class="meta">${it.s.kind === "答弁" ? "" : esc(kindLabel(it.s.kind)) + "・"}答弁：${esc(it.s.who)}</div>
+      <div class="meta">${it.s.kind === "答弁" ? "" : esc(kindLabel(it.s.kind)) + "・"}${it.s.who ? "答弁：" + esc(it.s.who) : "市の答弁なし"}</div>
       <div class="fc-text">${esc(it.s.text)}…</div></a>
     ${it.memo ? `<div class="favmemo">${esc(it.memo)}</div>` : ""}
     <div class="fc-ft"><span class="meta">${it.f.map(favFolderName).filter(Boolean).map(esc).join("・") || "フォルダなし"}</span>
