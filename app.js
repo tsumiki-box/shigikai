@@ -362,22 +362,34 @@ function topicCard(tp, opts = {}) {
     ${opts.full ? promises : ""}
   </a>`;
 }
+// 討論（採決の前に議員が賛成・反対の理由を述べるもの。市の答弁なし）の札（2026-12-11）
+const TOURON_TAG = `<span class="tag touron">討論</span>市の答弁なし`;
 function threadCard(t, opts = {}) {
   const m = IDX.meeting.get(t.meeting);
   const titles = t.topics.length
-    ? `<div class="chips">${t.topics.map((tp) => `<span class="chip">${esc(tp.title)}</span>`).join("")}</div>`
+    ? `<div class="chips">${t.topics.map((tp, n) => `<span class="chip tp-go" data-tp="${n}">${esc(tp.title)}</span>`).join("")}</div>`
     : t.head?.sub ? `<div class="muted">${esc(t.head.sub)}</div>`
     : t.head ? "" : `<div class="muted">${esc(firstText(t).slice(0, 70))}…</div>`;
   const who = t.head ? `<div class="meta"><span class="tag setsu">説明・報告</span>${esc(speakers(t).slice(0, 3).join("、"))}</div>`
+    : t.touron ? `<div class="meta">${TOURON_TAG}</div>`
     : `<div class="meta">答弁：${esc(answerers(t).slice(0, 5).join("、"))}${answerers(t).length > 5 ? " ほか" : ""}</div>`;
   // 右上に「要約あり／全文のみ」の札（2026-12-10 本人が見本の案Cを選んだ。site/mihon/youyaku-fuda.html）
-  return `<a class="card" href="#/t/${t.id}">
+  return `<a class="card" href="#/t/${t.id}" data-t="${t.id}">
     <div class="tc-top"><span class="meta">${!opts.noMine && isMine(t, MY?.kyoku) ? `<span class="tag mine">★ ${esc(MY.kyoku)}</span>` : ""}${date(m)}・${esc(m.label)}</span>${t.topics.length ? `<span class="tag">要約あり</span>` : `<span class="tag none">全文のみ</span>`}</div>
     <div class="ttl">${esc(askerLabel(t))}</div>
     ${who}
     ${titles}
   </a>`;
 }
+// やりとりのカードの論点の札を押したら、カードの行き先ではなく、開いた画面のその論点へ直接飛ぶ（2026-12-11）
+document.addEventListener("click", (e) => {
+  const c = e.target.closest(".tp-go"), card = c && c.closest("a.card[data-t]");
+  if (!card) return;
+  e.preventDefault();
+  location.hash = `#/t/${card.dataset.t}/${c.dataset.tp}`;
+});
+// 画面の言葉は「論点」をやめて「答弁の要約」「項目」に（2026-12-11 本人の希望）。保存の種類は前の保存と合うよう「論点」のまま持ち、見せるときだけ言い換える
+const kindLabel = (k) => (k === "論点" ? "答弁の要約" : k);
 function firstText(t) { const q = t.items.find((i) => i[1] === "◆") || t.items[0]; return q ? q[5] : ""; }
 const LONG = 700;
 function speechHTML(i, opts = {}) {
@@ -833,12 +845,18 @@ function latestMeeting() {
   return [...D.meetings].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)[0];
 }
 
+// 会議の件数を中身ごとに「質問4・討論1・説明1」（2026-12-11 本人が見本 site/mihon/touron.html の案Aを選んだ）
+function kindCounts(m) {
+  const c = { 質問: 0, 討論: 0, 説明: 0 };
+  for (const id of m.threads) { const t = IDX.thread.get(id); c[t.touron ? "討論" : t.type === "説明" ? "説明" : "質問"]++; }
+  return Object.entries(c).filter(([, v]) => v).map(([k, v]) => k + v).join("・");
+}
 function meetingRow(m, label) {
   const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
     <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${KAIGI_MY && !label
       ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
-      : `${m.threads.length ? `${m.threads.length}件` : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></div>
+      : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></div>
     <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
 }
 
@@ -1167,7 +1185,7 @@ function genJump(t, n) {
     document.getElementById("s" + i[0]).dataset.gen = String(i[0]);
   }
   const first = document.getElementById("s" + its[0][0]), last = document.getElementById("s" + its.at(-1)[0]);
-  const backHTML = `<button type="button" class="gen-back">↑ 論点「${esc(tp.title)}」へ戻る</button>`;
+  const backHTML = `<button type="button" class="gen-back">↑「${esc(tp.title)}」へ戻る</button>`;
   first.insertAdjacentHTML("beforebegin", backHTML);
   last.insertAdjacentHTML("afterend", backHTML);
   zen.querySelectorAll(".gen-back").forEach((b) => b.onclick = () => document.getElementById("tp" + n)?.scrollIntoView({ block: "start" }));
@@ -1194,24 +1212,33 @@ function thread(id, topicN, q) {
       ${bubA(tp.answerer, tl(tp.answer, seen))}`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
-      ${genBtn(t, tp, n)}
+      <div class="tp-foot">${genBtn(t, tp, n)}${t.topics.length > 1 ? `<a class="to-toc" href="#toc">↑ 目次へ</a>` : ""}</div>
     </div>`).join("");
+  // 論点の目次（2026-12-11）：押すとその論点へ飛ぶ。論点が1つだけのときは出さない
+  const tocHTML = t.topics.length > 1 ? `<nav class="toc" id="toc"><div class="toc-h">目次（${t.topics.length}項目）</div><ol>${t.topics.map((tp, n) =>
+    `<li><a href="#tp${n}" data-tp="${n}">${esc(tp.title)}</a></li>`).join("")}</ol></nav>` : "";
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
+    ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : ""}
     ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
     ${metaHTML}
     <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
     ${favMemoHTML(t.id)}
-    ${t.topics.length ? `<h2>論点の要約（AI）</h2>${topicsHTML}` :
+    ${t.topics.length ? `<h2>答弁の要約（AI）</h2>${tocHTML}${topicsHTML}` :
       (t.type === "説明"
         ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>` : `<p class="note">これは委員長の報告や、議員による議案の説明などの部分です。市の答弁はありません。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`)
+        : t.touron ? `<p class="note">${tl("これは討論です。採決の前に、議員が議案などに賛成か反対かと、その理由を述べるもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。", seen)}</p>`
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
     <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
       ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
     </details>`;
   view.querySelectorAll(".gen-btn").forEach((b) => b.onclick = () => genJump(t, +b.dataset.n));
-  if (focus) document.getElementById("tp" + topicN)?.scrollIntoView();
+  // 目次と「↑ 目次へ」は、画面の中で動くだけ（アドレスの # を変えると画面を作り直してしまうため）
+  view.querySelectorAll(".toc a[data-tp]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById("tp" + a.dataset.tp)?.scrollIntoView({ block: "start" }); });
+  view.querySelectorAll(".to-toc").forEach((a) => a.onclick = (e) => { e.preventDefault(); $("#toc")?.scrollIntoView({ block: "start" }); });
+  // 論点を指して開いたとき（議会の一覧の札・検索など）は、その論点へ（route の位置戻しのあとで動かす）
+  if (focus) setTimeout(() => document.getElementById("tp" + topicN)?.scrollIntoView({ block: "start" }), 0);
   if (sq) {   // その発言のところを開いて見せる（route の位置戻しのあとで動かす）
     const el = document.getElementById("s" + sq);
     if (el) {
@@ -1291,7 +1318,7 @@ function member(name) {
     ${memberTerms(name)}
     ${profileHtml(name)}
     <p class="muted">ここから下は${wareki(CUR)}の分です（右上で年を切り替えられます）。</p>
-    ${tps.length ? `<h2>要約のある論点（${tps.length}）</h2>` : ""}
+    ${tps.length ? `<h2>要約のある答弁（${tps.length}）</h2>` : ""}
     <div id="tps"></div>
     <h2>質問したやりとり（${ts.length}）</h2>
     <div id="ths"></div>`;
@@ -1368,7 +1395,7 @@ function kyoku(name, q) {
     tps.sort(byDateDesc);
     html += `<h2>答弁の姿勢</h2><div class="chips"><a class="chip ${stance ? "" : "on"}" href="${link(role, "")}">すべて</a>
       ${STANCES.map((s) => `<a class="chip ${s === stance ? "on" : ""}" href="${link(role, s)}">${s}</a>`).join("")}</div>
-      <h2>論点（${tps.length}）</h2><div id="list"></div>`;
+      <h2>要約のある答弁（${tps.length}）</h2><div id="list"></div>`;
     view.innerHTML = html;
     $("#list").append(more(tps, (tp) => topicCard(tp), 25));
   } else {
@@ -1663,7 +1690,7 @@ function search(q) {
     <span class="count">${esc([g.kaiha, g.ku].filter(Boolean).join("・"))} ›</span></a>`).join("")}`;
   const al = word ? aliasesOf(word) : [];
   if (word) html +=`<p class="muted">全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
-  html += `<h2>要約の論点（${tps.length}）</h2><div id="r1"></div>`;
+  html += `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
   if (word) html += `<h2>全文の発言（${hits.length}）</h2><p class="muted">要約のない局の答弁も、ここで探せます。</p><div id="r2"></div>`;
   view.innerHTML = html;
   $("#r1").append(more(tps, (tp) => topicCard(tp, { q: word }), 20, "m1"));
@@ -1796,7 +1823,7 @@ function renderFs() {
   const body = $("#fs .yg-body");
   body.innerHTML = `<h2 id="fsTitle">${FS_NEW ? "保存しました" : "保存した答弁"}</h2>
     <div class="fs-what"><div class="meta">${esc(snapDate(it.s))}・${esc(it.s.label)}${it.s.asker ? "・" + esc(it.s.asker) + " 議員" : ""}</div>
-      <b>${esc(it.s.title)}</b><div class="meta">${esc(it.s.kind)}</div></div>
+      <b>${esc(it.s.title)}</b><div class="meta">${esc(kindLabel(it.s.kind))}</div></div>
     <h3>フォルダ（いくつでも選べます）</h3>
     <div class="chips">${FAV.folders.map((f) => `<button type="button" class="chip ${it.f.includes(f.id) ? "on" : ""}" onclick="favToggleFolder('${f.id}')">${it.f.includes(f.id) ? "✓ " : ""}${esc(f.name)}</button>`).join("")}
       <button type="button" class="chip add" onclick="favNewFolder(FS_KEY)">＋ 新しいフォルダ</button></div>
@@ -1910,7 +1937,7 @@ function favPage(fid, q) {
     <a class="favlink" href="${favHash(it.k)}">
       <div class="meta">${esc(snapDate(it.s))}・${esc(it.s.label)}${it.s.asker ? "・" + esc(it.s.asker) + " 議員" : ""}</div>
       <div class="row"><span class="ttl">${esc(it.s.title)}</span>${it.s.stance ? stanceBadges(it.s.stance) : ""}</div>
-      <div class="meta">${it.s.kind === "答弁" ? "" : esc(it.s.kind) + "・"}答弁：${esc(it.s.who)}</div>
+      <div class="meta">${it.s.kind === "答弁" ? "" : esc(kindLabel(it.s.kind)) + "・"}答弁：${esc(it.s.who)}</div>
       <div class="fc-text">${esc(it.s.text)}…</div></a>
     ${it.memo ? `<div class="favmemo">${esc(it.memo)}</div>` : ""}
     <div class="fc-ft"><span class="meta">${it.f.map(favFolderName).filter(Boolean).map(esc).join("・") || "フォルダなし"}</span>

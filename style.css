@@ -293,6 +293,7 @@ details.card.shuroku[open] > summary .count::after { content: " ▾"; }
 .shuroku-t td.yet { color: #8a5a00; }
 .tag.yet { background: #f6ecd6; color: #7a5200; }
 .tag.setsu { background: #eceae4; color: #555; margin-right: 6px; }  /* 説明・報告の印（2026-12-10） */
+.tag.touron { background: #f3e6e1; color: #8a3b22; margin-right: 6px; }  /* 討論の印（2026-12-11） */
 /* やりとりのカードの右上の札（要約あり／全文のみ。2026-12-10） */
 .tc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .tc-top .tag { flex: none; }
@@ -365,3 +366,15 @@ details.npdf > summary { color: var(--accent); font-size: 14px; margin: 6px 0; c
 .speech:has(> details[open]) > .pv { display: none; }
 .gen-back { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }   /* 上の「‹ 戻る」の帯に隠れないように */
 mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius: 2px; }   /* 原文の中の、要約に使った文 */
+/* 論点の目次（2026-12-11） */
+.toc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 6px; margin: 0 0 12px; scroll-margin-top: calc(var(--top-h, 52px) + 52px); }
+.toc-h { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.toc ol { margin: 0; padding: 0 0 0 1.6em; }
+.toc li { border-top: 1px solid var(--line); font-size: 15px; }
+.toc li:first-child { border-top: 0; }
+.toc li::marker { color: var(--muted); font-size: 13px; }
+.toc a { display: block; padding: 8px 0; color: var(--ink); text-decoration: none; }
+.toc a::after { content: " ›"; color: var(--accent); }
+.tp-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+.to-toc { margin-left: auto; font-size: 13px; color: var(--muted); text-decoration: none; padding: 6px 0 2px; white-space: nowrap; }
+.chip.tp-go { cursor: pointer; }
