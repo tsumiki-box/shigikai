@@ -383,10 +383,10 @@ const LONG = 700;
 function speechHTML(i, opts = {}) {
   const who = i[1] === "◆" || i[3] === "議員" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
   const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
-  const body = (s) => (opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
+  const body = (s) => (opts.mk ? mkSents(s, opts.mk) : opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
   const inner = text.length > LONG && !opts.whole
-    ? `${body(text.slice(0, 220))}…<details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
+    ? `<span class="pv">${body(text.slice(0, 220))}…</span><details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
     : body(text);
   // 答弁（◎）には★を付けられる（要約のない年・局でも、発言1つを保存できるように）
   const fk = opts.fav && i[1] === "◎" ? `${opts.fav}~${i[0]}` : "";
@@ -1116,6 +1116,66 @@ function bubQ(asker, inner) {
 function bubA(answerer, inner) {
   return `<div class="bub a"><span class="who">${esc(answerer)}</span>${inner}</div>`;
 }
+// 論点の下の「原文で確かめる ›」（2026-12-10 本人がおすすめ案に決めた）。
+// 前は論点ごとに「この論点の発言を読む」の箱で同じ発言をくり返し出していたが、答弁は要約にほぼそのまま出ていて、
+// 質問は長い発言が論点ごとに何度も出て読みにくかった。押すと下の「全文」を開き、その論点の発言に色を付けて飛ぶ
+function genBtn(t, tp, n) {
+  const its = t.items.filter((i) => tp.refs.includes(i[0]));
+  const q = its.filter((i) => i[1] === "◆").length, a = its.filter((i) => i[1] === "◎").length;
+  const what = q && a ? "質問と答弁" : a ? "答弁" : q ? "質問" : "発言";
+  return its.length ? `<button type="button" class="gen-btn" data-n="${n}">原文で確かめる（${what} ${its.length}件）›</button>` : "";
+}
+// 原文の中で、要約に使った文に黄色のマーカーを引く（2026-12-10 本人の案）。
+// 要約は発言単位でしか元をたどれないので、文ごとに要約の文と2文字ずつの重なりを比べて「近い文」を選ぶ（推定）
+const SENT_SPLIT = /(?<=[。？！])/;
+function bigrams(s) { const x = s.replace(/\s/g, ""), b = new Set(); for (let k = 0; k < x.length - 1; k++) b.add(x.slice(k, k + 2)); return b; }
+function pickSents(text, summary) {
+  const S = bigrams(summary);
+  const sc = text.split(SENT_SPLIT).map((x) => {
+    const b = bigrams(x); if (b.size < 4) return [x, 0];
+    let n = 0; for (const g of b) if (S.has(g)) n++;
+    return [x, n / b.size];
+  });
+  const hit = sc.filter(([, v]) => v > 0.45).map(([x]) => x);
+  if (hit.length) return new Set(hit);
+  // 近い文がなければ、いちばん近い1文（言い換えの多い要約のため。それも遠ければ引かない）
+  const best = sc.reduce((a, b) => (b[1] > a[1] ? b : a), ["", 0]);
+  return new Set(best[1] > 0.3 ? [best[0]] : []);
+}
+function mkSents(text, mk) {
+  return text.split(SENT_SPLIT).map((x) => mk.has(x) ? `<mark class="gen-mk">${escT(x)}</mark>` : escT(x)).join("");
+}
+function genJump(t, n) {
+  const tp = t.topics[n], zen = $("#zenbun");
+  if (!zen) return;
+  zen.open = true;
+  // 前に押した論点の色とマーカーを消す
+  zen.querySelectorAll(".speech[data-gen]").forEach((e) => {
+    const i = t.items.find((x) => String(x[0]) === e.dataset.gen);
+    if (i) e.outerHTML = speechHTML(i, { fav: t.id });
+  });
+  zen.querySelectorAll(".speech.hl").forEach((e) => e.classList.remove("hl"));
+  zen.querySelectorAll(".gen-back").forEach((e) => e.remove());
+  const its = t.items.filter((i) => tp.refs.includes(i[0]));
+  if (!its.length) return;
+  for (const i of its) {
+    const el = document.getElementById("s" + i[0]);
+    if (!el) continue;
+    const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
+    const mk = pickSents(text, i[1] === "◆" ? (tp.question_full || tp.question) : (tp.answer_full || tp.answer));
+    el.outerHTML = speechHTML(i, { fav: t.id, hl: true, mk, whole: mk.size > 0 });
+    document.getElementById("s" + i[0]).dataset.gen = String(i[0]);
+  }
+  const first = document.getElementById("s" + its[0][0]), last = document.getElementById("s" + its.at(-1)[0]);
+  const backHTML = `<button type="button" class="gen-back">↑ 論点「${esc(tp.title)}」へ戻る</button>`;
+  first.insertAdjacentHTML("beforebegin", backHTML);
+  last.insertAdjacentHTML("afterend", backHTML);
+  zen.querySelectorAll(".gen-back").forEach((b) => b.onclick = () => document.getElementById("tp" + n)?.scrollIntoView({ block: "start" }));
+  const mark = zen.querySelector(".gen-mk");
+  // 長い発言は、マーカーの所が画面の真ん中に来るように。短ければ「戻る」の帯から見せる
+  if (mark && mark.getBoundingClientRect().top - first.getBoundingClientRect().top > 300) mark.scrollIntoView({ block: "center" });
+  else zen.querySelector(".gen-back").scrollIntoView({ block: "start" });
+}
 function thread(id, topicN, q) {
   const t = IDX.thread.get(id);
   if (!t) return home();
@@ -1134,9 +1194,7 @@ function thread(id, topicN, q) {
       ${bubA(tp.answerer, tl(tp.answer, seen))}`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
-      <details ${focus === tp ? "open" : ""}><summary>この論点の発言を読む（${tp.refs.length}件）</summary>
-        ${t.items.filter((i) => tp.refs.includes(i[0])).map((i) => speechHTML(i, { fav: t.id })).join("")}
-      </details>
+      ${genBtn(t, tp, n)}
     </div>`).join("");
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
@@ -1152,6 +1210,7 @@ function thread(id, topicN, q) {
     <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
       ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
     </details>`;
+  view.querySelectorAll(".gen-btn").forEach((b) => b.onclick = () => genJump(t, +b.dataset.n));
   if (focus) document.getElementById("tp" + topicN)?.scrollIntoView();
   if (sq) {   // その発言のところを開いて見せる（route の位置戻しのあとで動かす）
     const el = document.getElementById("s" + sq);

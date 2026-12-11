@@ -357,3 +357,11 @@ details.zen > summary { padding: 6px 2px; }
 h2.myh { color: #34557e; }
 /* 議案の画面の「ほかの資料」（説明資料PDF。2026-12-10） */
 details.npdf > summary { color: var(--accent); font-size: 14px; margin: 6px 0; cursor: pointer; }
+
+/* 論点の下の「原文で確かめる ›」と、全文の中の「↑ 論点へ戻る」（2026-12-10） */
+.gen-btn { display: block; border: 0; background: none; padding: 6px 0 2px; color: var(--accent); font-size: 14px; text-align: left; cursor: pointer; }
+.gen-back { display: block; width: 100%; border: 0; border-radius: 8px; background: #fff7d6; padding: 8px 10px; margin: 10px 0 4px; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }
+/* 長い発言で「全部読む」を開いたら、頭だけの部分は隠す（同じ文が2回出ていた） */
+.speech:has(> details[open]) > .pv { display: none; }
+.gen-back { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }   /* 上の「‹ 戻る」の帯に隠れないように */
+mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius: 2px; }   /* 原文の中の、要約に使った文 */
