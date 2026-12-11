@@ -194,6 +194,10 @@ function buildIndex(data) {
     if (!IDX.ninki.has(g.name)) IDX.ninki.set(g.name, []);
     IDX.ninki.get(g.name).push({ n, g });
   }
+  // 要約のある年か（2026-12-11）：市長・副市長か道路交通局が答えた質疑の半分以上に要約があれば「要約のある年」。
+  // 令和4年は答弁のつなぎ直しで8件だけ要約があるが、ほかは要約がないので「要約のない年」として全文から拾う
+  const target = data.threads.filter((t) => t.type === "質疑" && (t.kyokus || []).some((k) => k === "市長・副市長" || k === "道路交通局"));
+  IDX.sumYear = target.length > 0 && target.filter((t) => t.topics.length).length * 2 >= target.length;
   return IDX;
 }
 const ninkiLabel = (n) => n.id.replace("-", "〜") + "年";
@@ -749,7 +753,7 @@ function kaiha(name) {
 let ABOUT_OPEN = false;
 function home() {
   setTab("home");
-  const hasSum = IDX.topics.length > 0;
+  const hasSum = IDX.sumYear;
   view.innerHTML = `
     <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
       <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
@@ -763,7 +767,7 @@ function home() {
       <summary><span class="ttl">このアプリについて</span><span class="count">使い方・収録状況など</span></summary>
       ${aboutHTML()}
       ${shurokuHTML()}
-      ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約をまだ作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
+      ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
       <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
       要約があるのは、市長・副市長と道路交通局の答弁です（令和7年は都市整備局も）。年は右上で切り替えます。</p>
       ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
@@ -1366,10 +1370,10 @@ function profileHtml(name) {
 function toben() {
   setTab("home");
   const ks = [...IDX.kyoku].sort((a, b) =>
-    (IDX.topics.length ? SUMMARY_KYOKU.includes(b[0]) - SUMMARY_KYOKU.includes(a[0]) : 0) || b[1].answers - a[1].answers);
+    (IDX.sumYear ? SUMMARY_KYOKU.includes(b[0]) - SUMMARY_KYOKU.includes(a[0]) : 0) || b[1].answers - a[1].answers);
   view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>局ごとの答弁</h1>
     <p class="muted">局ごとの答弁の数です。委員会では課長も答えます。課長がどの局かは、役職名から推定しているものがあります。</p>
-    ${ks.map(([k, v]) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}${SUMMARY_KYOKU.includes(k) && IDX.topics.length ? ' <span class="tag">要約あり</span>' : ""}</span>
+    ${ks.map(([k, v]) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}${SUMMARY_KYOKU.includes(k) && IDX.sumYear ? ' <span class="tag">要約あり</span>' : ""}</span>
       <span class="count">答弁${v.answers}回</span></a>`).join("")}`;
 }
 
@@ -1389,7 +1393,7 @@ function kyoku(name, q) {
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
     ${roles.map(([r, n]) => `<a class="chip ${sel.has(r) ? "on" : ""}" href="${link(toggle(r), stance)}">${esc(r)} ${n}</a>`).join("")}</div>
     ${roles.length > 1 ? `<p class="muted">役職はいくつも選べます。もう一度押すと外れます。</p>` : ""}`;
-  if (SUMMARY_KYOKU.includes(name) && IDX.topics.length) {
+  if (SUMMARY_KYOKU.includes(name) && IDX.sumYear) {
     let tps = IDX.topics.filter((tp) => tp._kyoku.includes(name));
     if (sel.size) tps = tps.filter((tp) => hasRole(tp.answerer));
     if (stance) tps = tps.filter((tp) => tp._stances.some((s) => s.startsWith(stance)));
@@ -1478,7 +1482,7 @@ function myItems(mode = MY_MODE) {
   // 局長は局の全部の部の答弁をするので、選んだテーマに当たるものだけにする（「局全体」のときは絞らない）
   const chief = MY.kyoku + "長";
   const chiefOnly = (r) => roles.length && MY.kTheme !== false && th.size && r.includes(chief) && !roles.some((x) => x !== chief && r.includes(x));
-  const sumKyoku = SUMMARY_KYOKU.includes(MY.kyoku) && IDX.topics.length;
+  const sumKyoku = SUMMARY_KYOKU.includes(MY.kyoku) && IDX.sumYear;
   if (sumKyoku) {
     for (const tp of IDX.topics) if (tp._kyoku.includes(MY.kyoku) && roleOk(tp.answerer) && (!chiefOnly(tp.answerer) || tagOk(tp))) out.push({ tp, _t: tp._t });
   } else {
@@ -1496,10 +1500,10 @@ function myItems(mode = MY_MODE) {
     }
   }
   const got = new Set(out.map((x) => x.tp));   // 市長と局長が一緒に答えた論点は、1回だけ出す
-  if (th.size && IDX.topics.length) for (const tp of IDX.topics) {
+  if (th.size && IDX.sumYear) for (const tp of IDX.topics) {
     if (!got.has(tp) && tp._kyoku.includes(MAYOR) && tagOk(tp)) out.push({ tp, _t: tp._t, mayor: true });
   }
-  if (th.size && !IDX.topics.length) {   // 要約のない年の市長・副市長は、本文の言葉で拾う
+  if (th.size && !IDX.sumYear) {   // 要約のない年の市長・副市長は、本文の言葉で拾う
     const k = IDX.kyoku.get(MAYOR);
     for (const id of k ? k.threads : []) {
       const t = IDX.thread.get(id);
@@ -1553,7 +1557,7 @@ function myModeChips(after) {
 }
 function myNote() {
   const notes = [];
-  if (!IDX.topics.length && (MY.themes || []).length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、${MY.kTheme !== false ? "局長と" : ""}市長・副市長の答弁は、本文の言葉で拾っています。`);
+  if (!IDX.sumYear && (MY.themes || []).length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、${MY.kTheme !== false ? "局長と" : ""}市長・副市長の答弁は、本文の言葉で拾っています。`);
   return notes.length ? `<p class="note">${notes.join("")}</p>` : "";
 }
 // ホームの欄
