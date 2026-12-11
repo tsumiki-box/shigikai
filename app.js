@@ -464,9 +464,47 @@ async function route() {
     }
   } catch (e) { view.innerHTML = `<p class="loading">データを読めませんでした。</p>`; return; }
   if (seq !== routeSeq) return;   // 読み込み中に別の画面へ移った
+  navEnter();
+  NAV_LABEL = "";
   show(p0, p1, p2, q);
+  navAfter(p0, q);
   lastScrollKey = `${CUR}|${location.hash}`;
   window.scrollTo(0, SCROLL.get(lastScrollKey) || 0);
+}
+// 「‹」の戻るボタン（2026-12-11 本人と決めた）：アプリの中から来たときは、来た画面へ戻す（スマホの戻る操作と同じ history.back）。
+// 文字は「‹ 戻る（森野貴雅議員のやりとり）」のように戻り先を出す。共有リンクなどでいきなり開いたときだけ、各画面の決まった親の画面へ。
+// 見てきた画面の並びは sessionStorage に、自分の番号は history.state に持つ（読み直しても、戻る・進むでも続きが分かる）
+const NAV_KEY = "gikai-note-nav";
+let NAV = [];
+try { NAV = JSON.parse(sessionStorage.getItem(NAV_KEY)) || []; } catch (e) { NAV = []; }
+let NAV_POS = -1;
+let NAV_LABEL = "";   // 画面が自分の呼び名を決めるとき（会議・やりとり）。空なら見出し（h1）を使う
+function navEnter() {
+  const st = history.state;
+  if (st && Number.isInteger(st.nav) && NAV[st.nav] && NAV[st.nav].h === location.hash) { NAV_POS = st.nav; return; }
+  NAV_POS += 1;
+  NAV.length = NAV_POS;
+  NAV[NAV_POS] = { h: location.hash, t: "" };
+  try { history.replaceState({ ...(st || {}), nav: NAV_POS }, ""); } catch (e) {}
+}
+function navLabel(p0, q) {
+  if (NAV_LABEL) return NAV_LABEL;
+  if (!p0) return "ホーム";
+  if (p0 === "kaigi") return "議会の一覧";
+  if (p0 === "giin" ) return "議員の一覧";
+  if (p0 === "search") return q.get("q") ? `検索「${q.get("q")}」` : "検索";
+  const h = view.querySelector("h1");
+  return h ? h.textContent.replace(/\s+/g, " ").trim() : "前の画面";
+}
+function navAfter(p0, q) {
+  if (NAV[NAV_POS]) NAV[NAV_POS].t = navLabel(p0, q);
+  try { sessionStorage.setItem(NAV_KEY, JSON.stringify(NAV)); } catch (e) {}
+  const prev = NAV[NAV_POS - 1];
+  const b = view.querySelector("a.back");
+  if (!b || !prev || !prev.t) return;
+  b.textContent = `‹ 戻る（${prev.t}）`;
+  b.href = prev.h || "#/";
+  b.onclick = (e) => { e.preventDefault(); history.back(); };
 }
 function show(p0, p1, p2, q) {
   if (!(p0 === "my" && p1 === "set")) MY_DRAFT = null;   // 登録の画面を保存せずに離れたら、選びかけは捨てる
@@ -1071,6 +1109,7 @@ function meeting(id) {
   const m = IDX.meeting.get(id);
   if (!m) return home();
   const ts = m.threads.map((x) => IDX.thread.get(x));
+  NAV_LABEL = `${m.label}（${m.month}/${m.day}）`;
   view.innerHTML = `<a class="back" href="${kaigiBack()}">‹ 議会の一覧</a>
     <h1>${tl(m.label)}</h1><div class="muted">${date(m)}（${esc(m.no)}）</div>
     ${meetingRole(m)}
@@ -1209,7 +1248,8 @@ function thread(id, topicN, q) {
   const t = IDX.thread.get(id) || IDX.thread.get(ALIAS.get(id));
   if (!t) return home();
   const m = IDX.meeting.get(t.meeting);
-  const focus = topicN !== undefined ? t.topics[+topicN] : null;
+  NAV_LABEL = t.asker ? `${t.asker}議員のやりとり` : t.head ? t.head.ttl : "市の説明・報告";
+  const focus =topicN !== undefined ? t.topics[+topicN] : null;
   const refs = new Set(focus ? focus.refs : []);
   const sq = q ? q.get("s") || "" : "";   // 保存した答弁（発言1つ）から来たときの発言番号
   const kwRe = q && q.get("kw") && MY ? myWordRe(MY.themes) : null;   // わたしの所属から言葉で拾って来たとき、その発言の言葉に色を付ける
