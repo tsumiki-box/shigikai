@@ -149,7 +149,8 @@ async function loadAllYears() {
 // 委員長報告・決議案の説明など、議員の発言なのに会議録の印が「◎」（答弁）のもの（5年で48件）は、
 // 答弁ではなく真ん中の普通の発言（○）にする。☆も付かず、局の答弁にも数えない（2026-12-10 本人の希望）
 function fixMemberMarks(data) {
-  const fix = (i) => { if (i[1] === "◎" && i[3] === "議員") i[1] = "○"; };
+  // 決算特別委員会の分科会の「主査」（進行役の議員。令和6年に35回）も同じ（2026-12-10）
+  const fix = (i) => { if (i[1] === "◎" && (i[3] === "議員" || i[3] === "主査")) i[1] = "○"; };
   for (const t of data.threads) t.items.forEach(fix);
   for (const m of data.meetings) (m.speeches || []).forEach(fix);
 }
@@ -1500,8 +1501,9 @@ function mySet() {
   // 年ごとに部署の名前が変わるので、昔の名前の役職にもチェックできるように
   const RT = COMMON.roles || {};
   const kyokus = new Map();
-  for (const [k, rs0] of Object.entries(RT)) if (k !== MAYOR) kyokus.set(k, Object.values(rs0).reduce((s, v) => s + Object.values(v).reduce((a, b) => a + b, 0), 0));
-  for (const ix of idxs) for (const [k, v] of ix.kyoku) if (k !== MAYOR && !RT[k]) kyokus.set(k, (kyokus.get(k) || 0) + v.answers);
+  const NOT_MY = new Set([MAYOR, "その他", "不明"]);   // 請願者・講師など市の職員でないもの、局の分からないものは所属に選ばせない
+  for (const [k, rs0] of Object.entries(RT)) if (!NOT_MY.has(k)) kyokus.set(k, Object.values(rs0).reduce((s, v) => s + Object.values(v).reduce((a, b) => a + b, 0), 0));
+  for (const ix of idxs) for (const [k, v] of ix.kyoku) if (!NOT_MY.has(k) && !RT[k]) kyokus.set(k, (kyokus.get(k) || 0) + v.answers);
   const ks = [...kyokus].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const byYear = new Map(Object.entries(RT[d.kyoku] || {}));   // 役職 → {年:回数}
   if (!RT[d.kyoku]) for (const [y, e] of YEARS) for (const [r, n] of (e.idx.kyoku.get(d.kyoku)?.roles || [])) {
