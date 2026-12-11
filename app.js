@@ -154,11 +154,13 @@ function fixMemberMarks(data) {
   for (const t of data.threads) t.items.forEach(fix);
   for (const m of data.meetings) (m.speeches || []).forEach(fix);
 }
+const ALIAS = new Map();   // 消えた番号 → 足した先のやりとりの番号（保存やリンクの古い番号でも開けるように）
 function buildIndex(data) {
   fixMemberMarks(data);
   const IDX = {};
   for (const m of data.meetings) ALL.meeting.set(m.id, m);
   for (const t of data.threads) ALL.thread.set(t.id, t);
+  for (const [a, b] of Object.entries(data.alias || {})) ALIAS.set(a, b);   // 前の質問に足した答弁の古い番号（2026-12-11）
   IDX.meeting = ALL.meeting;   // 会議・やりとりは、どの年のものでも引けるようにする（年をまたぐ検索のため）
   IDX.thread = ALL.thread;
   IDX.topics = [];
@@ -1195,7 +1197,7 @@ function genJump(t, n) {
   else zen.querySelector(".gen-back").scrollIntoView({ block: "start" });
 }
 function thread(id, topicN, q) {
-  const t = IDX.thread.get(id);
+  const t = IDX.thread.get(id) || IDX.thread.get(ALIAS.get(id));
   if (!t) return home();
   const m = IDX.meeting.get(t.meeting);
   const focus = topicN !== undefined ? t.topics[+topicN] : null;
@@ -1349,10 +1351,9 @@ function profileHtml(name) {
       <p class="muted">委員会の会議録に出てきた月です。議会運営委員会などは出席者の表から、常任委員会などは表がないため「委員として発言した会議」から出しています。発言しなかった委員会は出ないことがあります。委員は毎年6月ごろに入れ替わります。</p>
     </details>`;
   }
-  const nq = p.nq ? Object.entries(p.nq).sort((a, b) => b[0] - a[0]) : [];
-  if (nq.length || (p.kyoku || []).length) {
+  // 「質問したやりとりの数」は外した（2026-12-11 本人。調べ物に使わず、討論・あいさつなども数に入ってずれるため）
+  if ((p.kyoku || []).length || (p.words || []).length) {
     h += `<h2>質問の傾向（${P.years.map(wareki).join("・")}）</h2>
-      ${nq.length ? `<div class="meta">質問したやりとりの数：${nq.map(([y, n]) => `${wareki(+y)} ${n}件`).join("・")}</div>` : ""}
       ${(p.kyoku || []).length ? `<div class="meta">よく質問した局</div><div class="chips">${p.kyoku.map(([k, n]) =>
         `<a class="chip" href="#/k/${enc(k)}">${esc(k)} ${n}</a>`).join("")}</div>` : ""}
       ${(p.words || []).length ? `<div class="meta">よく使う言葉（ほかの議員より多いもの）</div><div class="chips">${p.words.map((w) =>
