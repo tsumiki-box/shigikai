@@ -557,6 +557,8 @@ function againstText(votes, kaiha) {
     + (part.length ? ` <span class="stance st-検討する">一部反対</span> ${esc(part.join("、"))}` : "");
 }
 function resultBadge(r) {
+  r = r || "";  // 結果の欄が空の行でも止まらないように（2026-12-12）
+  if (!r) return "";
   const cls = /否決|不採択/.test(r) ? "st-困難" : /可決|同意|認定|採択|承認|許可/.test(r) ? "st-進める" : "st-説明";
   return `<span class="stance ${cls}">${esc(r.length > 14 ? r.slice(0, 14) + "…" : r)}</span>`;
 }
