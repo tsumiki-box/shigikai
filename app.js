@@ -523,6 +523,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "iin") return iinkai(p1);
   if (p0 === "fav") return favPage(p1, q);
   if (p0 === "my") return p1 === "set" ? mySet() : myPage();
+  if (p0 === "guide") return guide();
   home();
 }
 
@@ -793,7 +794,6 @@ function kaiha(name) {
 
 // ホーム（2026-12-09 作り直し）：①検索（言葉も議員の名前も1つの欄で）②わたしの所属の答弁 ③このアプリについて（たたむ）
 // 「続きから」（最近見た・保存した答弁）は外し、保存は下のタブへ（2026-12-09 本人が案B）。最近見たものは保存の画面に出す
-let ABOUT_OPEN = false;
 function home() {
   setTab("home");
   const hasSum = IDX.sumYear;
@@ -803,37 +803,110 @@ function home() {
       <button>検索</button>
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
+    ${guideBoxHTML()}
     ${qhistHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
-    <details class="card about" ${ABOUT_OPEN ? "open" : ""} ontoggle="ABOUT_OPEN=this.open">
-      <summary><span class="ttl">このアプリについて</span><span class="count">使い方・収録状況など</span></summary>
-      ${aboutHTML()}
-      ${shurokuHTML()}
-      ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
-      <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
-      要約があるのは、市長・副市長と道路交通局の答弁です。都市整備局の答弁も、新しい年から順に作っています（令和8年・7年は済み、令和6年は途中）。年は右上で切り替えます。</p>
-      ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
-    </details>`;
+    <a class="card row about-l" href="#/guide"><span class="ttl">使い方・このアプリについて</span><span class="count">›</span></a>
+    ${shurokuHTML()}
+    ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}`;
 }
 
-// アプリの説明（2026-12-09 本人の希望：何が入っていて、どう使えるか）
-function aboutHTML() {
+// はじめての方へ（2026-12-12 本人が見本の案Bを選んだ。site/mihon/tsukaikata.html）：
+// ホームの検索の下に要点3つの枠。「× 今後は出さない」で隠す（この端末に覚える）。使い方ページ（#/guide）は、ホームのいちばん下からいつでも開ける
+const GUIDE_HIDE = "gikai-note-guide-hide";
+function guideBoxHTML() {
+  if (localStorage.getItem(GUIDE_HIDE)) return "";
+  return `<div class="guide-b"><b>はじめての方へ</b>
+    <ul><li>要約はAIが作ったもの。必ず全文や手元の資料で確かめてください</li>
+      <li>☆で答弁を保存できます</li>
+      <li>ホームで「わたしの所属」を登録すると便利です</li></ul>
+    <div class="gb-ft"><a href="#/guide">使い方を見る ›</a>
+      <button type="button" onclick="try{localStorage.setItem(GUIDE_HIDE,'1')}catch(e){};home()">× 今後は出さない</button></div></div>`;
+}
+
+// 使い方ページ（2026-12-12 本人と中身を決めた。前の「このアプリについて」の中身もここへまとめた）
+const GUIDE_SECS = ["このアプリについて", "はじめに必ず読んでください", "AIの要約について", "速報について", "使い方", "ホーム画面に追加すると便利です", "保存したものが消えるとき", "ご意見・ご要望"];
+function guide() {
+  setTab("home");
   const ys = [...COMMON.years].map(Number).sort((a, b) => a - b);
-  const span = ys.length > 1 ? `${wareki(ys[0])}〜${wareki(ys[ys.length - 1]).replace(/^令和/, "")}` : wareki(ys[0]);
-  return `<div class="about-intro">
-    <p>広島市議会の会議録（公開されている分）を、スマホで調べやすくしたものです。</p>
-    <h3>入っているもの</h3>
-    <ul><li>${span}の会議録の全文（本会議・委員会）</li><li>議案と、会派ごとの賛否</li><li>議員の名簿とプロフィール</li></ul>
-    <h3>できること</h3>
-    <ul><li>言葉や議員の名前で探す</li><li>局・役職ごとに答弁を見る</li><li>市長・副市長と道路交通局の答弁は、AIの要約つき（都市整備局も順に作っています）</li><li>☆で答弁を保存して、フォルダに分ける</li><li>わたしの所属を登録して、関係する答弁をホームに並べる</li></ul>
-    <h3>保存したものが消えるとき</h3>
-    <p>保存した答弁・わたしの所属・覚えた合言葉は、このスマホのブラウザの中だけにあります。機種変更をしない限り、ふつうは残ります。ただし、次のときは消えます。</p>
+  const first = ys[0];
+  const h = (i) => `<h2 id="gd${i}" class="gd-h">${i + 1}. ${GUIDE_SECS[i]}</h2>`;
+  const ex = COMMON.yougo && COMMON.yougo.terms.some((t) => t.term === "本会議") ? termBtn("本会議", "本会議") : `<u>下線</u>`;
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>使い方</h1>
+    <div class="guide">
+    <div class="toc gd-toc"><b>目次</b><ol>${GUIDE_SECS.map((s, i) => `<li><a href="#/guide" data-gd="${i}">${s}</a></li>`).join("")}</ol></div>
+
+    ${h(0)}
+    <p>広島市の職員向けに、市議会で過去にどんな答弁があったかを、スマホで探しやすくした道具です。</p>
+    <ul><li>中身は、広島市議会が公開している<b>会議録（公式のデータ）</b>から取っています</li>
+      <li>入っているのは<b>${wareki(first)}（${first}年）1月から</b>の会議です。年度（4月始まり）ではなく、1月〜12月で区切っています。年は右上で切り替えます</li>
+      <li>本会議・予算決算特別委員会・常任委員会・特別委員会など、すべての会議の全文が入っています。議案と会派ごとの賛否、議員の名簿もあります</li></ul>
+
+    ${h(1)}
+    <div class="gd-warn">
+      <p><b>要約や見出しはAIが作っています。まちがうことがあります。</b>答弁を使うときは、必ず全文や手元の資料で確かめてください。</p>
+      <p><b>全文</b>は、会議録をそのまま載せています。</p>
+    </div>
+    <ul><li><b>会議録がまだ公開されていない会議</b>は、入っていないか、録画の音声から文字にした<b>「速報」</b>です（下の「速報について」）</li>
+      <li>どこまで入っているかは、下の「いつまで入っている？」で確かめられます（ホームのいちばん下にもあります）</li>
+      <li><b>答弁した局</b>は、役職の名前から分けています。役職だけでは局が分からない発言は、前後の流れから当てているので、局で絞ると、まれに漏れや入れ違いがあります</li></ul>
+    ${shurokuHTML()}
+
+    ${h(2)}
+    <p>答弁の要点を短くまとめた「答弁の要約（AI）」は、すべての答弁にあるわけではありません。</p>
+    <ul><li><b>先に作ったもの</b>：市長・副市長、道路交通局、都市整備局の答弁（都市整備局の古い年の分は、いま作っているところです）</li>
+      <li><b>ほかの局</b>：順に作っています</li>
+      <li>要約がない答弁も、<b>全文と検索</b>では見られます。会議の一覧では「要約あり」「全文のみ」の札で分かります</li></ul>
+
+    ${h(3)}
+    <p>市の会議録は、会議から公開まで数か月から1年近くかかることがあります。その間の会議の一部を、<b>録画の音声から文字に起こして</b>、「速報」の札をつけて載せていきます。</p>
+    <ul><li><b>全部の会議ではありません</b>。道路交通局が関係する会議だけです（建設委員会、都市活性化対策特別委員会、決算特別委員会の建設関係と総括質疑、本会議の一般質問）。要約のように、ほかの局へ順に広げる予定はありません</li>
+      <li>ほかの会議は、会議録が公開されてから入れます</li>
+      <li>音声からの文字起こしなので、聞き取りのまちがいがあります。発言した課長・局長などは、名前を入れず役職だけにしています</li>
+      <li>会議録が公開されたら、正式な会議録に置き換えます</li></ul>
+
+    ${h(4)}
+    <h3>言葉で探す</h3>
+    <p>ホームの検索の欄に、言葉や議員の名前を入れます。</p>
+    <h3>わたしの所属を登録する</h3>
+    <p>ホームの「わたしの所属」で自分の局や役職を選ぶと、関係する答弁がホームに並びます。議会タブでも、自分の所属が答えた会議を絞り込めます。</p>
+    <h3>☆で答弁を保存する</h3>
+    <p>気に入った答弁は ☆ を押すと保存できます。保存した答弁は、下の「保存」タブからまとめて見られます。</p>
+    <h3>フォルダに分ける</h3>
+    <ul><li>保存した答弁は、名前をつけたフォルダに分けられます（例：「バス」「福祉」）。フォルダは<b>いくつでも</b>作れます</li>
+      <li>1つの答弁を<b>いくつものフォルダに入れられます</b>。たとえば「福祉」と「福祉・〇〇」の両方に入れておくと、大きな分け方と細かい分け方の両方で見られます（フォルダの中にフォルダは作れません）</li>
+      <li>フォルダを選ばずに保存しても大丈夫です（「フォルダなし」に入ります）</li></ul>
+    <h3>全文と要約</h3>
+    <p>やりとりの画面では、AIの要約と、会議録の全文の両方を見られます。</p>
+    <h3>「討論」について</h3>
+    <p>「討論」の札がついたものは、議員が議案に賛成・反対の意見を述べる場面です。<b>市の答弁はありません</b>。</p>
+    <h3>議案タブ</h3>
+    <p>議会ごとに、どんな議案が出て、どう決まったか（会派ごとの賛否）が見られます。</p>
+    <h3>用語の説明</h3>
+    <p>下線の引いてある言葉（例：${ex}）は、押すと説明が出ます。議会のしくみに詳しくない方は、ぜひ見てみてください。</p>
+
+    ${h(5)}
+    <p>スマホのホーム画面にアイコンを置くと、アプリのように開けます。</p>
+    <ul><li><b>iPhone（Safari）</b>：下の共有ボタン（□に↑）→「ホーム画面に追加」</li>
+      <li><b>Android（Chrome）</b>：右上の︙ →「ホーム画面に追加」</li></ul>
+    <p>iPhoneは、ホーム画面から開くと、保存した答弁が消えにくくなります（次の項目）。</p>
+
+    ${h(6)}
+    <p>保存した答弁・わたしの所属・覚えた合言葉は、<b>このスマホのブラウザの中だけ</b>にあります。ほかの人や、ほかのスマホからは見えません。次のときは消えます。</p>
     <ul><li>ブラウザの「Cookie とサイトデータ」（iPhone は「履歴と Web サイトデータ」）を消したとき。キャッシュだけを消すなら残ります</li>
       <li>iPhone の Safari で、7日くらい開かない日が続いたとき。<b>ホーム画面に追加したアイコンから開けば消えません</b></li>
       <li>シークレット（プライベート）モードで開いて、閉じたとき</li></ul>
-    <p>大事な保存は、「保存」タブの「書き出し」でファイルにしておくと安心です。</p>
-  </div>`;
+    <p>機種変更のときや、大事な保存は、「保存」タブの「書き出し」でファイルにしておくと安心です。</p>
+
+    ${h(7)}
+    <p>使いにくいところや、こうしてほしいところがあれば、教えてください（送り先のフォームは準備中です）。</p>
+    <p class="muted">職場の内部の情報や、個人の名前は書かないでください。</p>
+
+    ${localStorage.getItem(GUIDE_HIDE) ? `<button class="more" onclick="localStorage.removeItem(GUIDE_HIDE);location.hash='#/'">ホームの「はじめての方へ」をまた出す</button>` : ""}
+    ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
+    </div>`;
+  view.querySelectorAll(".gd-toc a[data-gd]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById("gd" + a.dataset.gd)?.scrollIntoView({ block: "start" }); });
 }
 // 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
 const SHUROKU_KINDS = ["本会議", "予算・決算", "常任委員会", "特別委員会"];

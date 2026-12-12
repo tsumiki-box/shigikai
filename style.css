@@ -209,16 +209,21 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .tile .ti-l { font-weight: 700; font-size: 15px; }
 .tile .ti-s { font-size: 12px; color: var(--muted); }
 .more-l { display: block; text-align: right; font-size: 14px; padding: 8px 2px; }
-details.card.about { margin-top: 18px; }
-.about-intro { margin: 10px 0 12px; font-size: 14px; line-height: 1.7; }
-.about-intro p { margin: 0 0 6px; }
-.about-intro h3 { font-size: 13px; color: var(--navy); margin: 10px 0 2px; }
-.about-intro ul { margin: 0; padding-left: 1.3em; }
-details.card.about > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--ink); font-size: inherit; }
-details.card.about > summary::-webkit-details-marker { display: none; }
-details.card.about > summary .ttl { white-space: nowrap; }
-details.card.about > summary .count::after { content: " ▸"; }
-details.card.about[open] > summary .count::after { content: " ▾"; }
+a.card.about-l { margin-top: 18px; }
+/* はじめての方へ（ホームの検索の下）と使い方ページ（2026-12-12 案B） */
+.guide-b { border: 1px solid #e3c84a; background: #fffbe6; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; line-height: 1.6; }
+.guide-b b { display: block; margin-bottom: 4px; }
+.guide-b ul { margin: 0 0 6px; padding-left: 1.2em; }
+.guide-b .gb-ft { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.guide-b .gb-ft a { font-weight: 700; }
+.guide-b .gb-ft button { border: 0; background: none; color: var(--muted); font: inherit; padding: 4px 0; cursor: pointer; }
+.guide { font-size: 14px; line-height: 1.75; }
+.guide h2.gd-h { font-size: 17px; margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--top-h, 52px) + 56px); }
+.guide h3 { font-size: 15px; color: var(--navy); margin: 14px 0 2px; }
+.guide p { margin: 0 0 6px; }
+.guide ul { margin: 4px 0 8px; padding-left: 1.3em; }
+.gd-warn { background: #fdf1ee; border-left: 4px solid #c8553d; padding: 8px 10px; border-radius: 6px; margin: 8px 0; }
+.guide details.shuroku { margin: 10px 0; }
 
 /* 用語集：タップできる言葉と、下からせり上がる説明 */
 .term { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
