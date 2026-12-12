@@ -391,3 +391,20 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 .tp-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
 .to-toc { margin-left: auto; font-size: 13px; color: var(--muted); text-decoration: none; padding: 6px 0 2px; white-space: nowrap; }
 .chip.tp-go { cursor: pointer; }
+
+/* 速報（録画からの自動文字起こし）の印（見本 2026-12-12） */
+.tag.sokuho { background: #ffe38a; color: #6b4a00; margin-left: 6px; font-weight: 700; }
+.sokuho-note { background: #fff8e1; border-left: 4px solid #e0b000; padding: 8px 10px; }
+.sokuho-big { display: inline-block; background: #f2b600; color: #fff; font-weight: 700; font-size: 13px; padding: 1px 10px; border-radius: 6px; margin-right: 6px; }
+.sokuho-sub { display: block; font-size: 11px; color: #8a6a00; margin-top: 2px; }
+.dbox.s { background: #f2b600 !important; color: #fff !important; }
+.dbox.s small { color: #fff !important; }
+
+/* 説明・報告の要約（2026-12-12。見本 site/mihon/setsumei-youyaku.html） */
+.ss-title { font-weight: 700; color: var(--navy); font-size: 17px; margin: 2px 0 6px; }
+.ss-gaiyou { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; font-size: 15px; line-height: 1.7; }
+.ss-gaiyou b { display: block; font-size: 12px; color: var(--muted); }
+.ss-matome { font-size: 15px; line-height: 1.7; margin: 6px 0; }
+.ss-kazu { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.ss-kazu span { background: #eef4ea; color: #2f5a2a; font-size: 12px; border-radius: 6px; padding: 2px 8px; }
+.ss-full summary { font-size: 13px; color: var(--accent); cursor: pointer; margin: 4px 0; }

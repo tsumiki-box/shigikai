@@ -319,14 +319,29 @@ const SEARCH_ALIASES = [
 ];
 const ALIAS_MAP = new Map();
 for (const g of SEARCH_ALIASES) for (const w of g) ALIAS_MAP.set(fold(w), g);
-// 探す言葉（そろえた形）の一覧。言いかえがあれば、組の全部
-function searchTerms(q) {
-  const f = fold(q).trim();
+// スペースで区切った言葉ごとの組（2026-12-12）。「アストラ　山路」→ [[アストラ],[山路]]。組の全部に当てはまるものだけ出す（かつ）。
+// 1つの組の中は言いかえ（どれか1つでよい）。言いかえ自体にスペースがあるもの（MOBIRY DAYS）は、全体が言いかえに当たれば区切らない
+function searchGroups(q) {
+  const f = fold(q).trim().replace(/\s+/g, " ");
   if (!f) return [];
-  const g = ALIAS_MAP.get(f);
-  return g ? [...new Set(g.map(fold))] : [f];
+  const one = (w) => { const g = ALIAS_MAP.get(w); return g ? [...new Set(g.map(fold))] : [w]; };
+  if (ALIAS_MAP.has(f)) return [one(f)];
+  return [...new Set(f.split(" "))].map(one);
 }
-function aliasesOf(q) { const g = ALIAS_MAP.get(fold(q).trim()); return g ? g.filter((w) => fold(w) !== fold(q).trim()) : []; }
+// 探す言葉（そろえた形）の一覧。色を付ける所を探すのに使う
+function searchTerms(q) { return searchGroups(q).flat(); }
+function searchWords(q) {   // 区切った言葉（元の書き方）
+  const f = fold(q).trim().replace(/\s+/g, " ");
+  return !f ? [] : ALIAS_MAP.has(f) ? [f] : [...new Set(f.split(" "))];
+}
+function aliasesOf(q) {
+  return searchWords(q).flatMap((w) => { const g = ALIAS_MAP.get(w); return g ? g.filter((x) => fold(x) !== w) : []; });
+}
+// 組の全部が、どれかの文に入っているか
+function matchesAll(texts, groups) {
+  const fs = texts.map(fold);
+  return groups.every((g) => g.some((t) => fs.some((f) => f.includes(t))));
+}
 // 文の中で見つかった所 [始め, 終わり] の一覧
 function findRanges(text, terms) {
   const f = fold(text), out = [];
@@ -386,7 +401,7 @@ function threadCard(t, opts = {}) {
     : `<div class="meta">答弁：${esc(answerers(t).slice(0, 5).join("、"))}${answerers(t).length > 5 ? " ほか" : ""}</div>`;
   // 右上に「要約あり／全文のみ」の札（2026-12-10 本人が見本の案Cを選んだ。site/mihon/youyaku-fuda.html）
   return `<a class="card" href="#/t/${t.id}" data-t="${t.id}">
-    <div class="tc-top"><span class="meta">${!opts.noMine && isMine(t, MY?.kyoku) ? `<span class="tag mine">★ ${esc(MY.kyoku)}</span>` : ""}${date(m)}・${esc(m.label)}</span>${t.topics.length ? `<span class="tag">要約あり</span>` : `<span class="tag none">全文のみ</span>`}</div>
+    <div class="tc-top"><span class="meta">${!opts.noMine && isMine(t, MY?.kyoku) ? `<span class="tag mine">★ ${esc(MY.kyoku)}</span>` : ""}${date(m)}・${esc(m.label)}</span>${t.topics.length || t.setsumei ? `<span class="tag">要約あり</span>` : `<span class="tag none">全文のみ</span>`}${t.sokuho ? `<span class="tag sokuho">速報</span>` : ""}</div>
     <div class="ttl">${esc(askerLabel(t))}</div>
     ${who}
     ${titles}
@@ -404,7 +419,7 @@ const kindLabel = (k) => (k === "論点" ? "答弁の要約" : k);
 function firstText(t) { const q = t.items.find((i) => i[1] === "◆") || t.items[0]; return q ? q[5] : ""; }
 const LONG = 700;
 function speechHTML(i, opts = {}) {
-  const who = i[1] === "◆" || i[3] === "議員" ? `${i[2]} 議員` : `${i[3]}（${i[2]}）`;
+  const who = i[1] === "◆" || i[3] === "議員" ? `${i[2]} 議員` : (i[2] ? `${i[3]}（${i[2]}）` : i[3]);
   const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
   const body = (s) => (opts.mk ? mkSents(s, opts.mk) : opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
@@ -978,10 +993,10 @@ function kindCounts(m) {
 function meetingRow(m, label) {
   const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
-    <div class="row"><span class="ttl">${esc(label || m.label)}</span><span class="count">${KAIGI_MY && !label
+    <div class="row"><span class="ttl">${esc(label || m.label)}${m.sokuho ? ` <span class="sokuho-big">速報</span>` : ""}</span><span class="count">${KAIGI_MY && !label
       ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
       : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></div>
-    <div class="meta">${date(m)}（${esc(m.no)}）</div></a>`;
+    <div class="meta">${date(m)}${m.sokuho ? "" : `（${esc(m.no)}）`}</div></a>`;
 }
 
 // 議会タブの絞り込み（2026-12-10）：種類はいくつでも選べる。予算・決算／常任委員会／特別委員会は、その中の委員会も選べる
@@ -1108,7 +1123,7 @@ function kaigi(q) {
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
       <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
         <span class="msub">${esc(sub || missNames(ms))}</span></span><span class="count">${items.length ? `${items.length}件` : ""}${ms.length ? `<small>${items.length ? "・" : ""}まだ${ms.length}</small>` : ""}</span></summary>
-      ${groups.map((g) => kind !== "すべて" || g.items.length === 1 ? g.items.map((m) => meetingRow(m)).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
+      ${groups.map((g) => f.kinds.length || g.items.length === 1 ? g.items.map((m) => meetingRow(m)).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
       ${ms.length ? missCard(ms, `${ym}|miss`, open, !items.length) : ""}
     </details>`;
   }
@@ -1164,7 +1179,9 @@ function groupCard(g, gid, open) {
   else if (g.kind === "議会運営委員会") meta += "（会議の段取りを決める会議）";
   else if (ms.some((m) => /分科会/.test(m.label))) meta += "（分科会を含む）";
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
-    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${n ? `・要約${n}` : ""}</span></div>
+    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${KAIGI_MY
+      ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
+      : n ? `・要約${n}` : ""}</span></div>
     <div class="meta">${esc(meta)}</div></summary>
     ${ms.map((m) => dayRow(m, g)).join("")}</details>`;
 }
@@ -1179,9 +1196,11 @@ function dayRow(m, g) {
   const mid = [name, many && no ? `${no}日目` : ""].filter(Boolean).join(" ");
   const wd = WDAY[new Date(m.year, m.month - 1, m.day).getDay()];
   return `<a class="card dayrow" href="#/m/${m.id}" aria-label="${m.month}月${m.day}日（${wd}）${esc(mid || m.label)}">
-    <span class="dbox${/臨時会/.test(m.label) ? " r" : ""}"><b>${m.day}</b><small>${wd}</small></span>
-    <span class="dmid">${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}</span>
-    <span class="count">${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}</span></a>`;
+    <span class="dbox${/臨時会/.test(m.label) ? " r" : ""}${m.sokuho ? " s" : ""}"><b>${m.day}</b><small>${wd}</small></span>
+    <span class="dmid">${m.sokuho ? `<span class="sokuho-big">速報</span><small class="sokuho-sub">録画からの文字起こし・公式ではありません</small>` : ""}${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}</span>
+    <span class="count">${KAIGI_MY   // わたしの所属で絞っているときは「道路交通局 3件／全5件」（2026-12-12）
+      ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
+      : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></a>`;
 }
 // まとまりの中では、見出しと同じ部分を省く（例：「決算特別委員会 第3分科会（令和6年度）」→「第3分科会」）
 function shortLabel(label, title) {
@@ -1201,7 +1220,8 @@ function meeting(id) {
   const ts = m.threads.map((x) => IDX.thread.get(x));
   NAV_LABEL = `${m.label}（${m.month}/${m.day}）`;
   view.innerHTML = `<a class="back" href="${kaigiBack()}">‹ 議会の一覧</a>
-    <h1>${tl(m.label)}</h1><div class="muted">${date(m)}（${esc(m.no)}）</div>
+    <h1>${tl(m.label)}</h1><div class="muted">${date(m)}${m.sokuho ? "" : `（${esc(m.no)}）`}</div>
+    ${m.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の音声から自動で文字にしたものです。公式の会議録ではありません。聞き間違いが含まれます（話し手は委員長の指名と、録画ページの質問者の一覧から付けました）。公式の会議録が公開されたら差し替えます。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
     ${meetingRole(m)}
     ${sessionButton(m)}
     ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">令和6年から</span></a>` : ""}
@@ -1358,14 +1378,30 @@ function thread(id, topicN, q) {
   // 論点の目次（2026-12-11）：押すとその論点へ飛ぶ。論点が1つだけのときは出さない
   const tocHTML = t.topics.length > 1 ? `<nav class="toc" id="toc"><div class="toc-h">目次（${t.topics.length}項目）</div><ol>${t.topics.map((tp, n) =>
     `<li><a href="#tp${n}" data-tp="${n}">${esc(tp.title)}</a></li>`).join("")}</ol></nav>` : "";
+  // 説明・報告の要約（2026-12-12。答弁の要約とは別の形：要点・項目ごとのまとめ・数字と日程・項目ごとの元の文）
+  const ss = t.setsumei;
+  const setsuHTML = ss ? `<h2>説明の要約（AI）</h2>
+    <div class="ss-title">${esc(ss.title)}</div>
+    <div class="ss-gaiyou"><b>要点</b>${tl(ss.gaiyou, seen)}</div>
+    ${ss.koumoku.length > 1 ? `<nav class="toc" id="toc"><div class="toc-h">目次（${ss.koumoku.length}項目）</div><ol>${ss.koumoku.map((k, n) =>
+      `<li><a href="#ss${n}" data-ss="${n}">${esc(k.title)}</a></li>`).join("")}</ol></nav>` : ""}
+    ${ss.koumoku.map((k, n) => `<div class="card topic" id="ss${n}">
+      <div class="row"><span class="ttl">${n + 1}. ${esc(k.title)}</span></div>
+      <p class="ss-matome">${tl(k.matome, seen)}</p>
+      ${k.kazu.length ? `<div class="ss-kazu">${k.kazu.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
+      <details class="ss-full"><summary>説明の元の文を見る</summary>${bubA(k.who, k.full.split(/\n\s*\n/).map((x) => `<p>${tl(x.trim(), seen)}</p>`).join(""))}</details>
+      ${ss.koumoku.length > 1 ? `<div class="tp-foot"><a class="to-toc" href="#toc">↑ 目次へ</a></div>` : ""}
+    </div>`).join("")}
+    <div class="chips">${(ss.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>` : "";
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
+    ${t.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の音声から自動で文字にしたものです。公式の会議録ではありません。聞き間違いが含まれます（話し手は委員長の指名と、録画ページの質問者の一覧から付けました）。公式の会議録が公開されたら差し替えます。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
     ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : t.shuusei ? `<div class="muted">${SHUUSEI_TAG}</div>` : ""}
     ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
     ${metaHTML}
     <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
     ${favMemoHTML(t.id)}
-    ${t.topics.length ? `<h2>答弁の要約（AI）</h2>${tocHTML}${topicsHTML}` :
+    ${t.topics.length ? `<h2>答弁の要約（AI）</h2>${tocHTML}${topicsHTML}` : ss ? setsuHTML :
       (t.type === "説明"
         ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>` : `<p class="note">これは委員長の報告や、議員による議案の説明などの部分です。市の答弁はありません。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`)
         : t.touron ? `<p class="note">${tl("これは討論です。採決の前に、議員が議案などに賛成か反対かと、その理由を述べるもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。", seen)}</p>`
@@ -1373,11 +1409,12 @@ function thread(id, topicN, q) {
         : noAnswer(t) ? `<p class="note">このやりとりは議員の発言だけで、市の答弁はありません（議会の運営についての話し合い、あいさつなど）。そのため要約もしていません。</p>`
         : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
-    <details id="zenbun" ${t.topics.length ? "" : "open"}><summary>ひらく</summary>
+    <details id="zenbun" ${t.topics.length || ss ? "" : "open"}><summary>ひらく</summary>
       ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
     </details>`;
   view.querySelectorAll(".gen-btn").forEach((b) => b.onclick = () => genJump(t, +b.dataset.n));
   // 目次と「↑ 目次へ」は、画面の中で動くだけ（アドレスの # を変えると画面を作り直してしまうため）
+  view.querySelectorAll(".toc a[data-ss]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById("ss" + a.dataset.ss)?.scrollIntoView({ block: "start" }); });
   view.querySelectorAll(".toc a[data-tp]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById("tp" + a.dataset.tp)?.scrollIntoView({ block: "start" }); });
   view.querySelectorAll(".to-toc").forEach((a) => a.onclick = (e) => { e.preventDefault(); $("#toc")?.scrollIntoView({ block: "start" }); });
   // 論点を指して開いたとき（議会の一覧の札・検索など）は、その論点へ（route の位置戻しのあとで動かす）
@@ -1802,36 +1839,50 @@ function search(q) {
   const sets = all ? COMMON.years.map((y) => YEARS.get(y)) : [YEARS.get(CUR)];
   const topics = sets.flatMap((s) => s.idx.topics);
   const tags = all ? countBy(topics.flatMap((tp) => tp.tags || [])) : IDX.tags;
-  const A = all ? "&all=1" : "";
+  const old = q.get("o") === "old";   // 並び：古い順（2026-12-12。ふだんは新しい順）
+  const A = (all ? "&all=1" : "") + (old ? "&o=old" : "");
   const url = (o) => "#/search?" + new URLSearchParams(o).toString();
+  const keep = { ...(word && { q: word }), ...(tag && { tag }) };
   let html = `<h1>検索</h1>
     <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}';return false;">
-      <input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す"><button>検索</button></form>
+      <input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）"><button>検索</button></form>
     ${COMMON.years.length > 1 ? `<div class="chips">
-      <a class="chip ${all ? "" : "on"}" href="${url({ ...(word && { q: word }), ...(tag && { tag }) })}">${wareki(CUR)}だけ</a>
-      <a class="chip ${all ? "on" : ""}" href="${url({ ...(word && { q: word }), ...(tag && { tag }), all: 1 })}">全部の年</a></div>` : ""}
+      <a class="chip ${all ? "" : "on"}" href="${url({ ...keep, ...(old && { o: "old" }) })}">${wareki(CUR)}だけ</a>
+      <a class="chip ${all ? "on" : ""}" href="${url({ ...keep, all: 1, ...(old && { o: "old" }) })}">全部の年</a></div>` : ""}
     ${word ? "" : `<div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="#/search?tag=${enc(t)}${A}">${esc(t)}</a>`).join("")}</div>`}`;   // 言葉で探したときはテーマのボタンを出さない（2026-12-09 案A。結果の一部に見えるため）
   if (!word && !tag) { view.innerHTML = html + `<p class="muted">言葉を入れるか、テーマを選んでください。</p>`; return; }
 
   let tps = topics;
   if (tag) tps = tps.filter((tp) => (tp.tags || []).includes(tag));
-  const terms = searchTerms(word);
-  if (word) tps = tps.filter((tp) => [tp.title, tp.question, tp.answer, tp.question_full || "", tp.answer_full || "", ...(tp.promises || [])].some((s) => matches(s, terms)));
-  tps = tps.slice().sort(byDateDesc);
+  // 言葉はスペースで区切って「かつ」で探す。質問した議員の名前・答えた人も探す対象に入れる（「アストラ　山路」で山路議員のアストラムライン。2026-12-12）
+  // 名前も探すのは2つ以上の言葉のときだけ（「山路」1つなら今までどおり文の中だけ。議員の画面へのボタンは上に出る）
+  const groups = searchGroups(word), byName = groups.length > 1;
+  if (word) tps = tps.filter((tp) => matchesAll([tp.title, tp.question, tp.answer, tp.question_full || "", tp.answer_full || "",
+    ...(tp.promises || []), ...(byName ? [tp._t.asker || "", tp.answerer || ""] : [])], groups));
+  const sgn = old ? -1 : 1;   // 古い順は並びを逆に（同じ日の中の順はそのまま）
+  tps = tps.slice().sort((a, b) => sgn * byDateDesc(a, b));
 
   const hits = [];
   if (word) {
-    for (const s of sets) for (const t of s.data.threads) for (const i of t.items) {
-      if (i.fold === undefined) i.fold = fold(i[5]);   // そろえた形を覚えておく（2回目から速く）
-      if (terms.some((x) => i.fold.includes(x))) hits.push([t, i]);
+    for (const s of sets) for (const t of s.data.threads) {
+      if (t.fold === undefined) t.fold = fold(t.asker || "");
+      for (const i of t.items) {
+        if (i.fold === undefined) i.fold = fold(i[5]);   // そろえた形を覚えておく（2回目から速く）
+        if (i.who === undefined) i.who = fold(i[2] || "") + " " + fold(i[3] || "");
+        if (groups.every((g) => g.some((x) => i.fold.includes(x) || (byName && (i.who.includes(x) || t.fold.includes(x)))))) hits.push([t, i]);
+      }
     }
-    hits.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
+    hits.sort((a, b) => sgn * byDateDesc({ _t: a[0] }, { _t: b[0] }));
   }
-  const mh = word ? memberHits(word) : [];
+  const mh = word ? [...new Map(searchWords(word).flatMap(memberHits).map((g) => [g.name, g])).values()].slice(0, 5) : [];
   if (mh.length) html += `<h2>議員</h2>${mh.map((g) => `<a class="card row" href="#/g/${enc(g.name)}"><span class="ttl">${esc(g.name)} 議員の画面へ</span>
     <span class="count">${esc([g.kaiha, g.ku].filter(Boolean).join("・"))} ›</span></a>`).join("")}`;
   const al = word ? aliasesOf(word) : [];
-  if (word) html +=`<p class="muted">全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
+  const ws = searchWords(word);
+  if (word) html +=`<p class="muted">${ws.length > 1 ? `「${esc(ws.join("」と「"))}」の全部を含むものを探しています（議員・答えた人の名前も含めます）。` : ""}全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
+  html += `<div class="chips">
+    <a class="chip ${old ? "" : "on"}" href="${url({ ...keep, ...(all && { all: 1 }) })}">新しい順</a>
+    <a class="chip ${old ? "on" : ""}" href="${url({ ...keep, ...(all && { all: 1 }), o: "old" })}">古い順</a></div>`;
   html += `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
   if (word) html += `<h2>全文の発言（${hits.length}）</h2><p class="muted">要約のない局の答弁も、ここで探せます。</p><div id="r2"></div>`;
   view.innerHTML = html;
@@ -1884,9 +1935,9 @@ function favSnap(key) {
     Object.assign(s, { kind: "論点", title: tp.title, who: tp.answerer, stance: tp.stance || "", text: cut(tp.answer) });
   } else if (seq !== undefined) {
     const i = t.items.find((x) => String(x[0]) === seq);
-    Object.assign(s, { kind: "答弁", title: `${i[3]}の答弁`, who: `${i[3]}（${i[2]}）`, text: cut(i[5]) });
+    Object.assign(s, { kind: "答弁", title: `${i[3]}の答弁`, who: i[2] ? `${i[3]}（${i[2]}）` : i[3], text: cut(i[5]) });
   } else {
-    Object.assign(s, { kind: "やりとり全体", title: t.topics.length ? t.topics.map((x) => x.title).join("・") : cut(firstText(t)).slice(0, 40) + "…",
+    Object.assign(s, { kind: "やりとり全体", title: t.topics.length ? t.topics.map((x) => x.title).join("・") : t.setsumei ? t.setsumei.title : cut(firstText(t)).slice(0, 40) + "…",
       who: answerers(t).slice(0, 3).join("、") + (answerers(t).length > 3 ? " ほか" : ""), text: cut(firstText(t)) });
   }
   return s;
