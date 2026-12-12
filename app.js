@@ -825,6 +825,7 @@ function home() {
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
     <a class="card row about-l" href="#/guide"><span class="ttl">使い方・このアプリについて</span><span class="count">›</span></a>
+    <a class="card row" href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ttl">ご意見・ご要望を送る</span><span class="count">↗</span></a>
     ${shurokuHTML()}
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}`;
 }
@@ -842,6 +843,8 @@ function guideBoxHTML() {
       <button type="button" onclick="try{localStorage.setItem(GUIDE_HIDE,'1')}catch(e){};home()">× 今後は出さない</button></div></div>`;
 }
 
+// ご意見・ご要望（Google フォーム。2026-12-12 本人が作った。返事はしない方針）
+const IKEN_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdfILBRKehHQioakGatQ4qfQ09PAjobkqs0xFif_43a5wHWfw/viewform";
 // 使い方ページ（2026-12-12 本人と中身を決めた。前の「このアプリについて」の中身もここへまとめた）
 const GUIDE_SECS = ["このアプリについて", "はじめに必ず読んでください", "AIの要約について", "速報について", "使い方", "ホーム画面に追加すると便利です", "保存したものが消えるとき", "ご意見・ご要望"];
 function guide() {
@@ -917,7 +920,8 @@ function guide() {
     <p>機種変更のときや、大事な保存は、「保存」タブの「書き出し」でファイルにしておくと安心です。</p>
 
     ${h(7)}
-    <p>使いにくいところや、こうしてほしいところがあれば、教えてください（送り先のフォームは準備中です）。</p>
+    <p>まちがいや、こうしてほしいところがあれば、<a href="${IKEN_FORM}" target="_blank" rel="noopener">ご意見・ご要望のフォーム ↗</a>から送ってください。お名前は要りません。</p>
+    <p>個別のお返事はしていません。いただいたご意見は、直すときの参考にします。</p>
     <p class="muted">職場の内部の情報や、個人の名前は書かないでください。</p>
 
     ${localStorage.getItem(GUIDE_HIDE) ? `<button class="more" onclick="localStorage.removeItem(GUIDE_HIDE);location.hash='#/'">ホームの「はじめての方へ」をまた出す</button>` : ""}
