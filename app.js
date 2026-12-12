@@ -812,7 +812,7 @@ function home() {
       ${shurokuHTML()}
       ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}
       <p class="note">データ：広島市議会 会議録検索システムの公開分。要約はAIが作ったもので、まちがいがあり得ます。大事なところは全文で確かめてください。
-      要約があるのは、市長・副市長と道路交通局の答弁です。都市整備局の答弁も、新しい年から順に作っています（令和8年は済み・令和7年は途中）。年は右上で切り替えます。</p>
+      要約があるのは、市長・副市長と道路交通局の答弁です。都市整備局の答弁も、新しい年から順に作っています（令和8年・7年は済み、令和6年は途中）。年は右上で切り替えます。</p>
       ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
     </details>`;
 }
@@ -1091,7 +1091,22 @@ function groupCard(g, gid, open) {
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
     <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${n ? `・要約${n}` : ""}</span></div>
     <div class="meta">${esc(meta)}</div></summary>
-    ${ms.map((m) => meetingRow(m, shortLabel(m.label, g.title))).join("")}</details>`;
+    ${ms.map((m) => dayRow(m, g)).join("")}</details>`;
+}
+// まとまりの中の1回分：左に日めくりの箱（日と曜日）、まん中に見出しと違う所だけ（2026-12-12 本人が選んだ案B）。
+// 例：本会議は「定例会 3日目」「臨時会」、議会運営委員会は空、分科会は「第3分科会 2日目」。○日目は号の数で、同じ会議に2号以上があるときだけ
+const WDAY = "日月火水木金土";
+function dayRow(m, g) {
+  const n = topicCount(m);
+  const no = parseInt(m.no, 10) || 0;
+  const many = g.items.some((x) => x.label === m.label && parseInt(x.no, 10) > 1);
+  const name = g.kind === "本会議" ? m.label.replace(/^\d+月/, "") : m.label === g.title ? "" : shortLabel(m.label, g.title);
+  const mid = [name, many && no ? `${no}日目` : ""].filter(Boolean).join(" ");
+  const wd = WDAY[new Date(m.year, m.month - 1, m.day).getDay()];
+  return `<a class="card dayrow" href="#/m/${m.id}" aria-label="${m.month}月${m.day}日（${wd}）${esc(mid || m.label)}">
+    <span class="dbox${/臨時会/.test(m.label) ? " r" : ""}"><b>${m.day}</b><small>${wd}</small></span>
+    <span class="dmid">${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}</span>
+    <span class="count">${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}</span></a>`;
 }
 // まとまりの中では、見出しと同じ部分を省く（例：「決算特別委員会 第3分科会（令和6年度）」→「第3分科会」）
 function shortLabel(label, title) {

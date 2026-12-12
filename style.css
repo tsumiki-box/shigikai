@@ -83,6 +83,14 @@ details.card.grp > summary .count { white-space: nowrap; }
 details.card.grp > summary .count::after { content: " ▸"; }
 details.card.grp[open] > summary .count::after { content: " ▾"; }
 details.card.unei .card { margin: 8px 0 0; }
+/* まとまりの中の1回分（日めくりの箱。2026-12-12 案B） */
+.card.dayrow { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.dayrow .dbox { flex: none; width: 44px; text-align: center; border-radius: 8px; background: var(--accent-soft); color: #23584d; line-height: 1.1; padding: 4px 0; }
+.dayrow .dbox b { display: block; font-size: 20px; }
+.dayrow .dbox small { font-size: 11px; }
+.dayrow .dbox.r { background: #f3ead6; color: #7a5a14; }
+.dayrow .dmid { flex: 1; min-width: 0; }
+.dayrow .dmid .ttl { font-size: 15px; }
 .card .meta { font-size: 12px; color: var(--muted); }
 .card .ttl { font-weight: 700; }
 .card .desc { font-size: 0.9em; margin: 2px 0 4px; line-height: 1.5; }
