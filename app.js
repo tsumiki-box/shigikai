@@ -549,7 +549,7 @@ function gianGroup(it) {
   if (it.kind === "議案") {
     if (/予算/.test(it.title)) return "予算";
     if (/条例/.test(it.title)) return "条例";
-    if (/同意|任命|選任/.test(it.title)) return "人事";
+    if (/(選任|任命|推薦)の同意/.test(it.title)) return "人事";  // 「整備計画の変更に係る同意」などは人事ではない（2026-12-13）
     return "議案";
   }
   if (/決算/.test(it.title)) return "決算";
@@ -597,11 +597,9 @@ function sessionButton(m) {
   const s = sessionOf(m);
   if (!s) return "";
   const name = s.title.replace(/（.*/, "").replace(/^令和\d+年/, "");
-  const voted = s.items.filter(hasVotes);
-  const nSplit = voted.filter(split).length;
   return `<a class="card sess" href="#/gian?s=${enc(s.id)}">
-    <div class="ttl">この会期（${esc(name)}）の議案と賛否 ›</div>
-    <div class="meta">議案${voted.length}件・意見が分かれたもの${nSplit}件</div></a>`;
+    <div class="ttl">この会期（${esc(name)}）で決まったこと ›</div>
+    <div class="meta">${esc(gianCountText(s))}</div></a>`;
 }
 
 // 議会の呼び名（2026-12-09 本人が案1を選んだ）：「令和7年第5回定例会（12月2日～12月12日）」→「12月の定例会」と「12/2〜12/12」
@@ -613,6 +611,36 @@ function sessionName(s) {
 }
 // 題を短く（一覧で同じ頭が続かないように）
 const shortGian = (t) => t.replace(/^令和\d+年度広島市/, "").replace(/^広島市/, "");
+// 2026-12-13 議案タブを「議会が終わったら、全体で何が決まったかをざっと見る」形に（本人の用途B）。
+// 「意見が分かれた」は前に出さず、議案の下に小さく出すだけ。議案ごとの説明と担当局は市の「提出案件」PDFから（scripts/teishutsu_parse.py）
+const GIAN_SECS = [["予算", "予算"], ["条例", "条例"], ["議案", "その他の議案"], ["決算", "決算"], ["人事", "人事"],
+  ["議会", "議会から（意見書・決議・請願など）"], ["その他", "その他"]];
+const GIAN_SHUT = new Set(["議会", "その他"]);   // 最初はたたんでおく種類
+const gianSec = (it) => (["議員提出", "意見書案", "決議案", "請願", "陳情"].includes(gianGroup(it)) ? "議会" : gianGroup(it));
+// 市が出した議案（予算・条例・その他・決算・人事）の数と結果を一言で
+function gianCountText(s) {
+  const mine = s.items.filter((it) => hasVotes(it) && gianSec(it) !== "議会");
+  const n = { 予算: 0, 条例: 0, 決算: 0, 他: 0 };
+  for (const it of mine) n[["予算", "条例", "決算"].includes(gianSec(it)) ? gianSec(it) : "他"]++;
+  const parts = [n.予算 && `予算${n.予算}`, n.条例 && `条例${n.条例}`, n.決算 && `決算${n.決算}`, n.他 && `その他${n.他}`].filter(Boolean);
+  const ng = mine.filter((it) => /否決|不同意|不認定/.test(it.result || "")).length;
+  return `${parts.join("・") || "議案なし"}${mine.length ? (ng ? `　否決${ng}件` : "　すべて可決") : ""}`;
+}
+// 一覧に出す短い説明：AIの短い説明があればそれ、なければ市の資料の最初の行
+function gianShort(it) {
+  if (it.desc) return it.desc;
+  if (!it.ntext) return "";
+  const l = it.ntext.split("\n").find((x) => !/^（主な/.test(x)) || "";
+  return l.length > 80 ? l.slice(0, 80) + "…" : l;
+}
+const kyokuTag = (k) => (k ? `<span class="tag kyoku${MY?.kyoku && k.includes(MY.kyoku) ? " my" : ""}">${esc(k)}</span>` : "");
+function matomeHTML(s) {
+  const m = s.matome;
+  if (!m) return "";
+  return `<div class="gmatome"><h2>この議会で決まったこと（AI）</h2>
+    <ul>${m.points.map(([h, t]) => `<li><b>${esc(h)}</b>：${esc(t)}</li>`).join("")}</ul>
+    <div class="meta">市の資料（提出案件・予算の概要）と議決結果をもとに、AIがまとめました（${esc(m.made)}）。数字は資料で確かめてください。</div></div>`;
+}
 function gian(q) {
   setTab("gian");
   const sessions = [...(D.giketsu || [])].sort((a, b) => b.id.localeCompare(a.id));  // 新しい議会から
@@ -620,68 +648,65 @@ function gian(q) {
   const sid = q.get("s");
   const s = sid && sessions.find((x) => x.id === sid);
   if (!s) return gianSessions(sessions);
-  const onlySplit = q.get("f") === "split";
-  const link = (id, f) => `#/gian?s=${enc(id)}${f ? "&f=split" : ""}`;
-  const voted = s.items.map((it, i) => [it, i]).filter(([it]) => hasVotes(it) && (!onlySplit || split(it)));
-  const groups = new Map(KIND_ORDER.map((k) => [k, []]));
-  for (const [it, i] of voted) groups.get(gianGroup(it)).push([it, i]);
+  const voted = s.items.map((it, i) => [it, i]).filter(([it]) => hasVotes(it));
+  const groups = new Map(GIAN_SECS.map(([k]) => [k, []]));
+  for (const [it, i] of voted) groups.get(gianSec(it)).push([it, i]);
   const others = s.items.map((it, i) => [it, i]).filter(([it]) => !hasVotes(it));
-  const nSplit = s.items.filter((it) => hasVotes(it) && split(it)).length;
   const sn = sessionName(s);
   let html = `<a class="back" href="#/gian">‹ 議会の一覧</a>
     <h1>${esc(sn.name)}</h1><div class="muted">${esc(sn.span)}・${esc(sn.official || "")}</div>
-    <div class="chips"><a class="chip ${onlySplit ? "" : "on"}" href="${link(s.id, false)}">すべて</a>
-      <a class="chip ${onlySplit ? "on" : ""}" href="${link(s.id, true)}">意見が分かれたもの（${nSplit}）</a></div>`;
-  // 種類（予算・条例…）ごとの見出し。中では意見が分かれたものを上に出し、全会一致はたたむ（最初は全部の種類を開く）
-  const filled = [...groups].filter(([, list]) => list.length);
-  const okey = `${s.id}|${onlySplit ? "split" : "all"}`;
-  if (!GIAN_OPEN.has(okey)) GIAN_OPEN.set(okey, new Set(filled.map(([g]) => g)));
-  const open = GIAN_OPEN.get(okey);
+    <div class="meta gcount">${esc(gianCountText(s))}</div>
+    ${matomeHTML(s)}`;
+  const filled = GIAN_SECS.filter(([k]) => groups.get(k).length);
+  if (!GIAN_OPEN.has(s.id)) GIAN_OPEN.set(s.id, new Set(filled.map(([k]) => k).filter((k) => !GIAN_SHUT.has(k))));
+  const open = GIAN_OPEN.get(s.id);
   const seen = new Set();
-  const card = ([it, i]) => `
-      <a class="card" href="#/gi/${enc(s.id)}/${i}">
+  const card = ([it, i]) => {
+    const d = gianShort(it);
+    return `
+      <a class="card gcard" href="#/gi/${enc(s.id)}/${i}">
         <div class="row"><span class="meta">${esc(gianNo(it))}${it.date ? "・" + it.date.slice(5).replace("-", "/") + "議決" : ""}</span>${resultBadge(it.result)}</div>
         <div class="ttl">${esc(it.title)}</div>
-        ${it.desc ? `<div class="desc">${esc(it.desc)}</div>` : ""}
-        <div class="meta">${it.parts ? "会計ごとに賛否が分かれています" : againstText(it.votes, s.kaiha)}${(it.amendments || []).length ? "・修正案あり" : ""}</div>
+        ${d ? `<div class="desc">${esc(d)}</div>` : ""}
+        ${it.kyoku || split(it) ? `<div class="meta">${kyokuTag(it.kyoku)}${split(it) ? `<span class="gsplit">賛否が分かれた</span>` : ""}</div>` : ""}
       </a>`;
-  for (const [g, list] of filled) {
-    const sp = list.filter(([it]) => split(it)), zen = list.filter(([it]) => !split(it));
-    const sub = onlySplit ? "" : sp.length ? `意見が分かれたもの ${sp.length}件` : "すべて全会一致";
+  };
+  html += `<h2>議案の一覧</h2>`;
+  for (const [g, label] of filled) {
+    const list = groups.get(g);
     html += `<details class="month" data-k="${esc(g)}"${open.has(g) ? " open" : ""}>
-      <summary><span class="mh"><span>${tl(g, seen)}</span>${sub ? `<span class="msub">${sub}</span>` : ""}</span><span class="count">${list.length}件</span></summary>`
-      + sp.map(card).join("")
-      + (zen.length ? `<details class="zen"><summary>全会一致の${esc(g)}（${zen.length}件）を見る</summary>${zen.map(card).join("")}</details>` : "")
-      + `</details>`;
+      <summary><span class="mh"><span>${tl(label, seen)}</span></span><span class="count">${list.length}件</span></summary>`
+      + list.map(card).join("") + `</details>`;
   }
-  if (!onlySplit && others.length) html += `<details><summary>採決のない${tl("報告")}・選挙など（${others.length}）</summary>${others.map(([it]) =>
-    `<div class="card"><div class="meta">${esc(gianNo(it))}</div><div>${esc(it.title)}</div><div class="meta">${esc(it.result)}</div></div>`).join("")}</details>`;
-  html += `<p class="note">出どころ：<a href="${esc(s.url)}" target="_blank" rel="noopener">市議会「会議結果」</a>と、会派ごとの賛否のPDF${s.pdfs.map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener">[${k + 1}]</a>`).join("")}。賛否はPDFから機械で読み取ったものです。大事なときは元のPDFで確かめてください。</p>`;
+  if (others.length) html += `<details class="month gte"><summary><span class="mh"><span>報告・手続き（専決処分の報告、検査報告、会期、休会など）</span></span><span class="count">${others.length}件</span></summary>${others.map(([it]) =>
+    `<div class="card"><div class="meta">${esc(gianNo(it))}</div><div>${esc(it.title)}</div><div class="meta">${kyokuTag(it.kyoku)}${esc(it.result)}</div></div>`).join("")}</details>`;
+  html += `<p class="note">出どころ：<a href="${esc(s.url)}" target="_blank" rel="noopener">市議会「会議結果」</a>と、会派ごとの賛否のPDF${s.pdfs.map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener">[${k + 1}]</a>`).join("")}。議案の説明と担当局は、市の「提出案件」（説明資料）から機械で読み取ったものです（あとから出された議案などは載っていません）。大事なときは元のPDFで確かめてください。</p>`;
   view.innerHTML = html;
-  view.querySelectorAll("details.month").forEach((d) => d.addEventListener("toggle", () => {
+  view.querySelectorAll("details.month[data-k]").forEach((d) => d.addEventListener("toggle", () => {
     d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
   }));
 }
-// 議案タブの入口：その年の議会を、月つきの呼び名で新しい順に並べる
+// 議案タブの入口：その年の議会を、月つきの呼び名で新しい順に並べる。カードには「主に何が決まったか」
 function gianSessions(sessions) {
   const rows = sessions.map((s) => {
     const sn = sessionName(s);
     const voted = s.items.filter(hasVotes);
-    const sp = voted.filter(split);
-    const main = sp[0] || voted.find((it) => gianGroup(it) === "予算") || voted[0];
+    const main = s.matome?.card
+      || [voted.find((it) => gianSec(it) === "予算"), voted.find((it) => gianSec(it) === "条例"), voted.find((it) => gianSec(it) === "議案")]
+        .filter(Boolean).map((it) => shortGian(it.title).replace(/について$/, "")).join("／");
     return `<a class="card sess-row" href="#/gian?s=${enc(s.id)}">
       <div class="row"><span class="ttl">${esc(sn.name)}</span><span class="count">${esc(sn.span)} ›</span></div>
-      <div class="meta">議案${voted.length}件${sp.length ? `・<b class="sp">意見が分かれた${sp.length}件</b>` : "・すべて全会一致"}</div>
-      ${main ? `<div class="meta">${sp.length ? "意見が分かれた" : "主な議案"}：${esc(shortGian(main.title))}${sp.length > 1 ? ` ほか${sp.length - 1}件` : ""}</div>` : ""}
+      <div class="meta">${esc(gianCountText(s))}</div>
+      ${main ? `<div class="gmain">${esc(main)}</div>` : ""}
     </a>`;
   }).join("");
   view.innerHTML = `<h1>議案と議決結果</h1>
-    <div class="muted">${wareki(CUR)}の議会（新しい順）。押すと、その議会の議案と会派ごとの賛否が出ます。</div>
+    <div class="muted">${wareki(CUR)}の議会（新しい順）。押すと、その議会で決まったことと議案の一覧が出ます。</div>
     <div class="chips"><a class="chip" href="#/kaiha">会派から見る</a></div>
     ${gianFlowHTML()}
     ${rows}`;
 }
-const GIAN_OPEN = new Map(); // 開いている種類（議会と「すべて／意見が分かれたもの」ごと。議案を開いて戻っても同じ形にする）
+const GIAN_OPEN = new Map(); // 開いている種類（議会ごと。議案を開いて戻っても同じ形にする）
 
 // 議案タブの上の「議案はどう決まる？」（ふだんはたたんでおく）。根拠は会議規則35条・84条と会議録
 function gianFlowHTML() {
@@ -757,8 +782,12 @@ function gianItem(sid, idx) {
   let html = `<a class="back" href="#/gian?s=${enc(s.id)}">‹ ${esc(sessionName(s).name)}</a>
     <div class="meta">${tl(gianNo(it))}${it.date ? "・" + it.date + " 議決" : ""}</div>
     <h1>${esc(it.title)}</h1><div>${resultBadge(it.result)} <span class="muted">${esc(it.result)}</span></div>`;
-  if (it.desc) html += `<h2>どんな議案？</h2><div class="card"><div>${esc(it.desc)}</div>
+  if (it.desc || it.ntext || it.kyoku) html += `<h2>どんな議案？</h2>`;
+  if (it.desc) html += `<div class="card"><div>${esc(it.desc)}</div>
     <div class="meta">${DESC_SRC[it.desc_src] || ""}</div></div>`;
+  if (it.ntext || it.kyoku) html += `<div class="card">${it.kyoku ? `<div class="meta">担当：${kyokuTag(it.kyoku)}</div>` : ""}
+    ${it.ntext ? `<div class="ntext">${esc(it.ntext)}</div>` : ""}
+    <div class="meta">市の「提出案件」（説明資料）から機械で読み取ったものです。表の形の所は崩れていることがあります。</div></div>`;
   if (it.votes) html += `<h2>会派ごとの賛否</h2>${voteTable(it.votes, s.kaiha, it.notes)}`;
   for (const p of it.parts || []) html += `<h2>${esc(p.label)}</h2>${voteTable(p.votes, s.kaiha, p.notes)}`;
   for (const a of it.amendments || []) html += `<h2>この議案に対する修正案</h2><p class="muted">修正案が可決されたかどうかは、元のPDFか会議録で確かめてください。</p>${voteTable(a.votes, s.kaiha, a.notes)}`;

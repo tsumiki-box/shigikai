@@ -422,3 +422,18 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 .ss-kazu { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
 .ss-kazu span { background: #eef4ea; color: #2f5a2a; font-size: 12px; border-radius: 6px; padding: 2px 8px; }
 .ss-full summary { font-size: 13px; color: var(--accent); cursor: pointer; margin: 4px 0; }
+
+/* 議案タブ：議会ごとのまとめ（2026-12-13） */
+.gmatome { background: var(--a); border: 1px solid #eadfbf; border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; }
+.gmatome h2 { margin: 0 0 6px; font-size: 16px; color: var(--navy); }
+.gmatome ul { margin: 0; padding-left: 1.2em; line-height: 1.65; font-size: 15px; }
+.gmatome li { margin-bottom: 6px; }
+.gmatome .meta { margin-top: 4px; font-size: 12px; }
+.gcount { margin-top: 4px; }
+.sess-row .gmain { font-size: 14px; line-height: 1.6; margin-top: 4px; color: var(--ink); }
+.tag.kyoku { background: #eef1f4; color: #44525d; margin-right: 6px; }
+.tag.kyoku.my { background: #fff1b8; color: #6b5200; font-weight: 700; }
+.gsplit { font-size: 12px; color: #9a2b22; }
+.gcard .desc { color: #3b4750; }
+details.gte > summary { color: var(--muted); font-weight: 400; }
+.ntext { white-space: pre-line; line-height: 1.7; margin: 4px 0; }
