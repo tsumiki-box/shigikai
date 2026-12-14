@@ -538,7 +538,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "iin") return iinkai(p1);
   if (p0 === "fav") return favPage(p1, q);
   if (p0 === "my") return p1 === "set" ? mySet() : myPage();
-  if (p0 === "guide") return guide();
+  if (p0 === "guide") return guide(q);
   if (p0 === "cal") return calPage(q);
   home();
 }
@@ -840,7 +840,7 @@ function kaiha(name) {
 }
 
 // ホーム（2026-12-09 作り直し）：①検索（言葉も議員の名前も1つの欄で）②わたしの所属の答弁 ③このアプリについて（たたむ）
-// 「続きから」（最近見た・保存した答弁）は外し、保存は下のタブへ（2026-12-09 本人が案B）。最近見たものは保存の画面に出す
+// 「続きから」（最近見た・保存した答弁）は外し、保存は下のタブへ（2026-12-09 本人が案B）。最近見た答弁は 2026-12-14 にやめた（本人「必要ない情報はいらない」）
 function home() {
   setTab("home");
   const hasSum = IDX.sumYear;
@@ -983,7 +983,7 @@ function guideBoxHTML() {
 const IKEN_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdfILBRKehHQioakGatQ4qfQ09PAjobkqs0xFif_43a5wHWfw/viewform";
 // 使い方ページ（2026-12-12 本人と中身を決めた。前の「このアプリについて」の中身もここへまとめた）
 const GUIDE_SECS = ["このアプリについて", "はじめに必ず読んでください", "AIの要約について", "速報について", "使い方", "ホーム画面に追加すると便利です", "保存したものが消えるとき", "ご意見・ご要望"];
-function guide() {
+function guide(q) {
   setTab("home");
   const ys = [...COMMON.years].map(Number).sort((a, b) => a - b);
   const first = ys[0];
@@ -1058,6 +1058,9 @@ function guide() {
     ${localStorage.getItem(KEY_STORE) ? `<button class="more" onclick="if(confirm('この端末に覚えた合言葉を消しますか？')){localStorage.removeItem('${KEY_STORE}');location.reload();}">この端末の合言葉を消す</button>` : ""}
     </div>`;
   view.querySelectorAll(".gd-toc a[data-gd]").forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById("gd" + a.dataset.gd)?.scrollIntoView({ block: "start" }); });
+  // #/guide?s=6 のように来たら、その節へ（保存の画面の「くわしく」など）
+  const sec = q && q.get("s");
+  if (sec) setTimeout(() => document.getElementById("gd" + sec)?.scrollIntoView({ block: "start" }), 0);
 }
 // 収録状況（いつの会議録まで入っているか）。議会カレンダーの「開かれた会議」と、取り込んだ会議録を突き合わせたもの（build_site_data.py）
 const SHUROKU_KINDS = ["本会議", "予算・決算", "常任委員会", "特別委員会"];
@@ -1627,7 +1630,6 @@ function thread(id, topicN, q) {
       setTimeout(() => el.scrollIntoView({ block: "start" }), 0);
     }
   }
-  favRecent(focus ? `${t.id}/${topicN}` : t.id);
 }
 
 function giin(q) {
@@ -2102,14 +2104,13 @@ function search(q) {
  * 各項目に、一覧に出すための写し（日付・会議名・見出し・答弁の頭など）も持つ。フォルダの画面で全部の年を読み込まなくてよいように。
  */
 const FAV_STORE = "gikai-note-fav";
-const RECENT_MAX = 10;
 let FAV = loadFav();
 function loadFav() {
   try {
     const f = JSON.parse(localStorage.getItem(FAV_STORE) || "null");
-    if (f && f.v === 1) return { folders: [], items: {}, recent: [], ...f };
+    if (f && f.v === 1) { delete f.recent; return { folders: [], items: {}, ...f }; }   // 最近見た答弁は 2026-12-14 にやめた（前の記録は読み捨てる）
   } catch (e) { /* 壊れていたら空から */ }
-  return { v: 1, folders: [], items: {}, recent: [] };
+  return { v: 1, folders: [], items: {} };
 }
 function saveFav() {
   try { localStorage.setItem(FAV_STORE, JSON.stringify(FAV)); }
@@ -2171,15 +2172,6 @@ function refreshFav() {
     d.textContent = it ? it.memo : "";
     d.hidden = !(it && it.memo);
   });
-}
-
-// 最近見た答弁（やりとりの画面を開いたときに自動で記録。同じやりとりは1つにまとめる）
-function favRecent(key) {
-  const s = favSnap(key);
-  if (!s) return;
-  const tid = favParse(key).tid;
-  FAV.recent = [{ k: key, s }, ...FAV.recent.filter((r) => favParse(r.k).tid !== tid)].slice(0, RECENT_MAX);
-  saveFav();
 }
 
 /* 保存の欄（下からせり上がる） */
@@ -2293,12 +2285,12 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1800);
 }
 
-// 最近見た答弁（保存の画面に出す。ホームには出さない）
-function recentHTML() {
-  if (!FAV.recent.length) return "";
-  const row = (r) => `<a class="rc" href="${favHash(r.k)}"><span class="meta">${esc(snapDate(r.s))}・${esc(r.s.label)}</span>
-    <span class="rc-t">${r.s.asker ? esc(r.s.asker) + " 議員　" : ""}${esc(r.s.title)}</span></a>`;
-  return `<h2>最近見た答弁</h2><div class="card recent">${FAV.recent.map(row).join("")}</div>`;
+// 保存の画面のアイコン（フォルダ・フォルダなし＝箱・すべて＝しおり）
+function favIcon(k) {
+  const d = { folder: "M2.5 6.5A2 2 0 0 1 4.5 4.5h4.4c.5 0 1 .2 1.4.6l1.6 1.6h7.6a2 2 0 0 1 2 2v9.8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z",
+    tray: "M4 5h16l1.5 8.5V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-4.5zm1.7 2-1.1 6H9a3 3 0 0 0 6 0h4.4l-1.1-6z",
+    stack: "M6 2h12a1.5 1.5 0 0 1 1.5 1.5V22l-7.5-4.5L4.5 22V3.5A1.5 1.5 0 0 1 6 2z" }[k];
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
 // 保存した答弁の画面（#/fav）と、フォルダの画面（#/fav/フォルダ、all＝すべて、none＝フォルダなし）
@@ -2307,16 +2299,21 @@ function favPage(fid, q) {
   const all = Object.entries(FAV.items).map(([k, it]) => ({ k, ...it }));
   if (!fid) {
     const none = all.filter((it) => !it.f.length).length;
+    // 2026-12-14 本人が見本 site/mihon/hozon.html の案B（アイコンつきの一覧）を選んだ
+    const last = (list) => list.length ? list.reduce((a, b) => (b.at > a.at ? b : a)) : null;
+    const lastTxt = (it) => it ? `<span class="last">R${it.s.y - 2018}.${it.s.mo}.${it.s.d} ${esc(it.s.title)}</span>` : `<span class="last">まだありません</span>`;
+    const li = (href, cls, icon, name, list) => `<a class="fli ${cls}" href="${href}"><span class="fi">${favIcon(icon)}</span>
+      <span class="tx"><span class="nm">${esc(name)}</span>${lastTxt(last(list))}</span><span class="pill">${list.length}</span><span class="chev">›</span></a>`;
     view.innerHTML = `<h1>保存した答弁</h1>
-      <p class="note">保存は、このスマホのブラウザの中だけにあります。ほかの端末や職場の人とは共有されません。
-      ブラウザのデータ（履歴・サイトデータ）を消すと、保存も消えます。機種変更の前は、下の「書き出し」でファイルにしておいてください。</p>
-      <a class="card row" href="#/fav/all"><span class="ttl">すべて</span><span class="count">${all.length}件</span></a>
+      <a class="fav-info" href="#/guide?s=6">ⓘ 保存はこのスマホの中だけにあります<b>くわしく ›</b></a>
+      <div class="fgrp"><a class="fli fc-all" href="#/fav/all"><span class="fi">${favIcon("stack")}</span><span class="tx"><span class="nm">すべて</span></span><span class="pill">${all.length}</span><span class="chev">›</span></a></div>
       <h2>フォルダ</h2>
-      ${FAV.folders.map((f) => `<a class="card row" href="#/fav/${f.id}"><span class="ttl">${esc(f.name)}</span><span class="count">${all.filter((it) => it.f.includes(f.id)).length}件</span></a>`).join("")
-        || `<p class="muted">フォルダはまだありません。答弁の ☆ を押したときにも作れます。</p>`}
-      ${none ? `<a class="card row" href="#/fav/none"><span class="ttl">フォルダなし</span><span class="count">${none}件</span></a>` : ""}
-      <button class="more" onclick="favNewFolder()">＋ 新しいフォルダを作る</button>
-      ${recentHTML()}
+      <div class="fgrp">
+      ${FAV.folders.map((f, i) => li(`#/fav/${f.id}`, "fc" + (i % 4 + 1), "folder", f.name, all.filter((it) => it.f.includes(f.id)))).join("")}
+      ${none ? li("#/fav/none", "fc0", "tray", "フォルダなし", all.filter((it) => !it.f.length)) : ""}
+      <button type="button" class="fli fadd" onclick="favNewFolder()"><span class="fi">＋</span><span class="tx">新しいフォルダを作る</span></button>
+      </div>
+      ${FAV.folders.length ? "" : `<p class="muted">答弁の ☆ を押したときにもフォルダを作れます。</p>`}
       <h2>書き出し・読み込み</h2>
       <p class="muted">機種変更のときなどに使います。「書き出し」で保存した答弁・フォルダ・メモを1つのファイルにし、新しいスマホで「読み込み」をします。読み込むと、今ある保存に足されます（消えません）。</p>
       <div class="fs-btns"><button type="button" onclick="favExport()">書き出し</button><button type="button" onclick="favImport()">読み込み</button></div>`;
