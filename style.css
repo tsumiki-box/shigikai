@@ -398,6 +398,8 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 .toc a { display: block; padding: 8px 0; color: var(--ink); text-decoration: none; }
 .toc a::after { content: " ›"; color: var(--accent); }
 .tp-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+/* 本会議の再質問の札（2026-12-14 案A） */
+.req { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: #fbe9cf; color: #8a5a12; margin-right: 6px; vertical-align: 1px; white-space: nowrap; }
 .to-toc { margin-left: auto; font-size: 13px; color: var(--muted); text-decoration: none; padding: 6px 0 2px; white-space: nowrap; }
 .chip.tp-go { cursor: pointer; }
 
@@ -511,3 +513,6 @@ details.gte > summary { color: var(--muted); font-weight: 400; }
 .fli .chev { flex: none; color: #b3bcc2; font-size: 20px; margin-left: -4px; }
 .fli.fadd { color: var(--accent); cursor: pointer; }
 .fli.fadd .fi { background: transparent; border: 1.5px dashed #9fc2b9; color: var(--accent); font-size: 22px; }
+
+/* 月をまたぐ会期の「2月からの続き」（2026-12-14） */
+.dayrow .cont { display: block; font-size: 12px; color: var(--muted); }
