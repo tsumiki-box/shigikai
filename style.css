@@ -408,6 +408,7 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 
 /* 速報（録画からの自動文字起こし）の印（見本 2026-12-12） */
 .tag.sokuho { background: #ffe38a; color: #6b4a00; margin-left: 6px; font-weight: 700; }
+.tag.sokuho.sm { margin-left: 0; margin-right: 6px; font-size: 11px; }
 .sokuho-note { background: #fff8e1; border-left: 4px solid #e0b000; padding: 8px 10px; }
 .sokuho-big { display: inline-block; background: #f2b600; color: #fff; font-weight: 700; font-size: 13px; padding: 1px 10px; border-radius: 6px; margin-right: 6px; }
 .sokuho-sub { display: block; font-size: 11px; color: #8a6a00; margin-top: 2px; }

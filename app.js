@@ -1212,11 +1212,13 @@ function groupCard(g, gid, open) {
     meta = g.names.map((x) => x.replace(/委員会$/, "")).join("・");
   else if (g.kind === "議会運営委員会") meta += "（会議の段取りを決める会議）";
   else if (ms.some((m) => /分科会/.test(m.label))) meta += "（分科会を含む）";
+  // 閉じたままでも速報が入っていると分かるように、日付の行の頭に「速報2回」（2026-12-14 本人が見本 site/mihon/sokuho-midashi.html の案Bを選んだ）
+  const sk = ms.filter((m) => m.sokuho).length;
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
     <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${KAIGI_MY
       ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
       : n ? `・要約${n}` : ""}</span></div>
-    <div class="meta">${esc(meta)}</div></summary>
+    <div class="meta">${sk ? `<span class="tag sokuho sm">速報${sk}回</span>` : ""}${esc(meta)}</div></summary>
     ${ms.map((m) => dayRow(m, g)).join("")}</details>`;
 }
 // まとまりの中の1回分：左に日めくりの箱（日と曜日）、まん中に見出しと違う所だけ（2026-12-12 本人が選んだ案B）。
@@ -1439,6 +1441,12 @@ function thread(id, topicN, q) {
   const focus =topicN !== undefined ? t.topics[+topicN] : null;
   const refs = new Set(focus ? focus.refs : []);
   const sq = q ? q.get("s") || "" : "";   // 保存した答弁（発言1つ）から来たときの発言番号
+  // 速報で話し手の区切りを直し、答弁が同じ会議の別のやりとりへ移ったとき（2026-12-14）：保存や共有リンクの発言番号から、移った先を開く。
+  // 発言番号は会議の中で変わらない（scripts/sokuho/yaritori.py の kotei_bangou）
+  if (sq && t.sokuho && !t.items.some((i) => String(i[0]) === sq)) {
+    const to = [...IDX.thread.values()].find((x) => x.meeting === t.meeting && x.items.some((i) => String(i[0]) === sq));
+    if (to) { location.replace(`#/t/${to.id}?${q}`); return; }
+  }
   const kwRe = q && q.get("kw") && MY ? myWordRe(MY.themes) : null;   // わたしの所属から言葉で拾って来たとき、その発言の言葉に色を付ける
   const seen = new Set();   // 用語のリンクは、この画面で最初の1回だけ
   const metaHTML = `<div class="muted">${date(m)}・${tl(m.label, seen)}</div>`;
@@ -2012,6 +2020,7 @@ function favSnap(key) {
     Object.assign(s, { kind: "論点", title: tp.title, who: tp.answerer, stance: tp.stance || "", text: cut(tp.answer) });
   } else if (seq !== undefined) {
     const i = t.items.find((x) => String(x[0]) === seq);
+    if (!i) return null;   // 速報で答弁が別のやりとりへ移ったときなど
     Object.assign(s, { kind: "答弁", title: `${i[3]}の答弁`, who: i[2] ? `${i[3]}（${i[2]}）` : i[3], text: cut(i[5]) });
   } else {
     Object.assign(s, { kind: "やりとり全体", title: t.topics.length ? t.topics.map((x) => x.title).join("・") : t.setsumei ? t.setsumei.title : cut(firstText(t)).slice(0, 40) + "…",
