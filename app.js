@@ -844,15 +844,16 @@ function kaiha(name) {
 function home() {
   setTab("home");
   const hasSum = IDX.sumYear;
+  // 並び（2026-12-14 本人と決めた）：カレンダー → 検索 → 最近の検索（検索とセット）→ はじめての方へ → わたしの所属
   view.innerHTML = `
+    ${calHomeHTML()}
     <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
       <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
       <button>検索</button>
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
-    ${guideBoxHTML()}
-    ${calHomeHTML()}
     ${qhistHTML()}
+    ${guideBoxHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
     <a class="card row about-l" href="#/guide"><span class="ttl">使い方・このアプリについて</span><span class="count">›</span></a>
@@ -994,9 +995,9 @@ function guide() {
 
     ${h(0)}
     <p>広島市の職員向けに、市議会で過去にどんな答弁があったかを、スマホで探しやすくした道具です。</p>
-    <ul><li>中身は、広島市議会が公開している<b>会議録（公式のデータ）</b>から取っています</li>
+    <ul><li>中身は<b>すべて、広島市議会が公開している公式のデータ</b>（会議録・議決結果・名簿など）です。<b>職場の内部資料は入っていません</b></li>
       <li>入っているのは<b>${wareki(first)}（${first}年）1月から</b>の会議です。年度（4月始まり）ではなく、1月〜12月で区切っています。年は右上で切り替えます</li>
-      <li>本会議・予算決算特別委員会・常任委員会・特別委員会など、すべての会議の全文が入っています。議案と会派ごとの賛否、議員の名簿もあります</li></ul>
+      <li>本会議・予算決算特別委員会・常任委員会・特別委員会など、すべての会議の全文が入っています</li></ul>
 
     ${h(1)}
     <div class="gd-warn">
@@ -1005,22 +1006,21 @@ function guide() {
     </div>
     <ul><li><b>会議録がまだ公開されていない会議</b>は、入っていないか、録画の音声から文字にした<b>「速報」</b>です（下の「速報について」）</li>
       <li>どこまで入っているかは、下の「いつまで入っている？」で確かめられます（ホームのいちばん下にもあります）</li>
-      <li><b>答弁した局</b>は、役職の名前から分けています。役職だけでは局が分からない発言は、前後の流れから当てているので、局で絞ると、まれに漏れや入れ違いがあります</li></ul>
+      <li><b>局で絞り込んだ結果は、まれに漏れや入れ違いがあります</b>（局は役職の名前から自動で分けているため）</li></ul>
     ${shurokuHTML()}
 
     ${h(2)}
     <p>答弁の要点を短くまとめた「答弁の要約（AI）」は、すべての答弁にあるわけではありません。</p>
     <ul><li><b>作ったもの</b>：市長・副市長、道路交通局、都市整備局、財政局、危機管理室、企画総務局の答弁（令和4〜8年）</li>
       <li><b>ほかの局</b>：順に作っています</li>
-      <li><b>説明・報告</b>（議員の質問がない、局長などの説明）：道路交通局の、都市活性化対策特別委員会の説明と、建設委員会のテーマごとの報告に「説明の要約（AI）」を付けています。ほかは順に広げる予定です</li>
+      <li>道路交通局の説明・報告の一部にも要約があります</li>
       <li>要約がない答弁も、<b>全文と検索</b>では見られます。会議の一覧では「要約あり」「全文のみ」の札で分かります</li></ul>
 
     ${h(3)}
     <p>市の会議録は、会議から公開まで数か月から1年近くかかることがあります。その間の会議の一部を、<b>録画の音声から文字に起こして</b>、「速報」の札をつけて載せていきます。</p>
-    <ul><li><b>全部の会議ではありません</b>。道路交通局が関係する会議だけです（建設委員会、都市活性化対策特別委員会、決算特別委員会の建設関係と総括質疑、本会議の一般質問）。要約のように、ほかの局へ順に広げる予定はありません</li>
-      <li>ほかの会議は、会議録が公開されてから入れます</li>
+    <ul><li><b>今のところ</b>、道路交通局が関係する会議だけです（建設委員会、都市活性化対策特別委員会、決算特別委員会の建設関係と総括質疑、本会議の一般質問）</li>
       <li>音声からの文字起こしなので、聞き取りのまちがいがあります。発言した課長・局長などは、名前を入れず役職だけにしています</li>
-      <li>会議録が公開されたら、正式な会議録に置き換えます</li></ul>
+      <li>会議録が公開されたら、正式な会議録に置き換えます（速報のない会議も、そのときに入ります）</li></ul>
 
     ${h(4)}
     <h3>言葉で探す</h3>
@@ -1030,13 +1030,7 @@ function guide() {
     <h3>☆で答弁を保存する</h3>
     <p>気に入った答弁は ☆ を押すと保存できます。保存した答弁は、下の「保存」タブからまとめて見られます。</p>
     <h3>フォルダに分ける</h3>
-    <ul><li>保存した答弁は、名前をつけたフォルダに分けられます（例：「バス」「福祉」）。フォルダは<b>いくつでも</b>作れます</li>
-      <li>1つの答弁を<b>いくつものフォルダに入れられます</b>。たとえば「福祉」と「福祉・〇〇」の両方に入れておくと、大きな分け方と細かい分け方の両方で見られます（フォルダの中にフォルダは作れません）</li>
-      <li>フォルダを選ばずに保存しても大丈夫です（「フォルダなし」に入ります）</li></ul>
-    <h3>全文と要約</h3>
-    <p>やりとりの画面では、AIの要約と、会議録の全文の両方を見られます。</p>
-    <h3>「討論」について</h3>
-    <p>「討論」の札がついたものは、議員が議案に賛成・反対の意見を述べる場面です。<b>市の答弁はありません</b>。</p>
+    <p>保存した答弁は、名前をつけたフォルダに分けられます。1つの答弁を、いくつものフォルダに入れることもできます。</p>
     <h3>議案タブ</h3>
     <p>議会ごとに、どんな議案が出て、どう決まったか（会派ごとの賛否）が見られます。</p>
     <h3>用語の説明</h3>
@@ -1257,14 +1251,14 @@ function kaigi(q) {
   const open = MONTH_OPEN.get(key);
   for (const { ym, items, miss: ms } of months) {
     // 月の並びは新しい順のまま、月の中の会議は古い日から（会期の進む順。2026-12-10 本人の希望）
-    const groups = meetingGroups([...items].sort((a, b) => a.day - b.day));
+    // 会議録がまだの会議も、会期の種類のまとまり（常任委員会など）の中に日付順で並べる（2026-12-14 本人の希望）
+    const groups = meetingGroups([...items, ...ms.map((x) => ({ ...x, threads: [] }))].sort((a, b) => a.day - b.day));
     const sub = groups.map((g) => g.short).join("・");
     const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
       <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
         <span class="msub">${esc(sub || missNames(ms))}</span></span><span class="count">${items.length ? `${items.length}件` : ""}${ms.length ? `<small>${items.length ? "・" : ""}まだ${ms.length}</small>` : ""}</span></summary>
-      ${groups.map((g) => f.kinds.length || g.items.length === 1 ? g.items.map((m) => meetingRow(m)).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
-      ${ms.length ? missCard(ms, `${ym}|miss`, open, !items.length) : ""}
+      ${groups.map((g) => f.kinds.length || g.items.length === 1 ? g.items.map((m) => m.miss ? missRow(m) : meetingRow(m)).join("") : groupCard(g, `${ym}|${g.key}`, open)).join("")}
     </details>`;
   }
   if (!months.length) html += `<p class="muted">${wareki(CUR)}は、選んだ会議がありません。</p>`;
@@ -1277,6 +1271,21 @@ function kaigi(q) {
 }
 // 会議録がまだ入っていない会議（議会カレンダーにあって、会議録がないもの）。月の中で1枚のカードにたたむ。会議録のない月は開いて見せる
 function missNames(ms) { return meetingGroups(ms.map((x) => ({ ...x, threads: [] }))).map((g) => g.short).join("・"); }
+// 1件だけのとき・種類で絞ったときの、会議録がまだの会議の行
+function missRow(x) {
+  return `<div class="card miss">
+    <div class="row"><span class="ttl">${esc(x.label)}</span>${x.video ? `<a class="count" href="${esc(x.video)}" target="_blank" rel="noopener">録画を見る ›</a>` : ""}</div>
+    <div class="meta">${x.month}月${x.day}日・会議録はまだ${x.note ? `　${esc(x.note)}` : ""}</div></div>`;
+}
+// まとまりの中の、会議録がまだの会議の行：日めくりの箱は灰色、右に「録画を見る」
+function missDayRow(m, g) {
+  const wd = WDAY[new Date(m.year, m.month - 1, m.day).getDay()];
+  const name = m.label === g.title ? "" : shortLabel(m.label, g.title);
+  return `<div class="card dayrow miss">
+    <span class="dbox m"><b>${m.day}</b><small>${wd}</small></span>
+    <span class="dmid">${name ? `<span class="ttl">${esc(name)}</span>` : ""}<small class="mada-sub">会議録はまだ（市の公開待ち）</small></span>
+    ${m.video ? `<a class="count" href="${esc(m.video)}" target="_blank" rel="noopener">録画 ›</a>` : ""}</div>`;
+}
 function missCard(ms, gid, open, alone) {
   const rows = [...ms].sort((a, b) => a.day - b.day).map((x) => `<div class="card miss">
     <div class="row"><span class="ttl">${esc(x.label)}</span>${x.video ? `<a class="count" href="${esc(x.video)}" target="_blank" rel="noopener">録画を見る ›</a>` : ""}</div>
@@ -1312,6 +1321,7 @@ function meetingGroups(items) {
 function groupCard(g, gid, open) {
   const ms = g.items;
   const n = ms.reduce((s, m) => s + topicCount(m), 0);
+  const nMada = ms.filter((m) => m.miss).length;
   const days = [...new Set(ms.map((m) => m.day))].sort((a, b) => a - b).map((d) => `${d}日`).join("・");
   let meta = days;
   if ((g.kind === "常任委員会" || g.kind === "特別委員会") && g.names.length > 1)
@@ -1321,11 +1331,11 @@ function groupCard(g, gid, open) {
   // 閉じたままでも速報が入っていると分かるように、日付の行の頭に「速報2回」（2026-12-14 本人が見本 site/mihon/sokuho-midashi.html の案Bを選んだ）
   const sk = ms.filter((m) => m.sokuho).length;
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
-    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${KAIGI_MY
-      ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
+    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${nMada ? `・<span class="mada-n">まだ${nMada}</span>` : ""}${KAIGI_MY
+      ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.filter((m) => !m.miss).reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
       : n ? `・要約${n}` : ""}</span></div>
     <div class="meta">${sk ? `<span class="tag sokuho sm">速報${sk}回</span>` : ""}${esc(meta)}</div></summary>
-    ${ms.map((m) => dayRow(m, g)).join("")}</details>`;
+    ${ms.map((m) => m.miss ? missDayRow(m, g) : dayRow(m, g)).join("")}</details>`;
 }
 // まとまりの中の1回分：左に日めくりの箱（日と曜日）、まん中に見出しと違う所だけ（2026-12-12 本人が選んだ案B）。
 // 例：本会議は「定例会 3日目」「臨時会」、議会運営委員会は空、分科会は「第3分科会 2日目」。○日目は号の数で、同じ会議に2号以上があるときだけ
@@ -1339,7 +1349,7 @@ function dayRow(m, g) {
   const wd = WDAY[new Date(m.year, m.month - 1, m.day).getDay()];
   return `<a class="card dayrow" href="#/m/${m.id}" aria-label="${m.month}月${m.day}日（${wd}）${esc(mid || m.label)}">
     <span class="dbox${/臨時会/.test(m.label) ? " r" : ""}${m.sokuho ? " s" : ""}"><b>${m.day}</b><small>${wd}</small></span>
-    <span class="dmid">${m.sokuho ? `<span class="sokuho-big">速報</span><small class="sokuho-sub">録画からの文字起こし・公式ではありません</small>` : ""}${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}</span>
+    <span class="dmid">${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}${m.sokuho ? `${mid ? " " : ""}<span class="sokuho-big">速報</span><small class="sokuho-sub">録画からの文字起こし・公式ではありません</small>` : ""}</span>
     <span class="count">${KAIGI_MY   // わたしの所属で絞っているときは「道路交通局 3件／全5件」（2026-12-12）
       ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
       : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></a>`;
