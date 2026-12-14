@@ -438,3 +438,50 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 .gcard .desc { color: #3b4750; }
 details.gte > summary { color: var(--muted); font-weight: 400; }
 .ntext { white-space: pre-line; line-height: 1.7; margin: 4px 0; }
+
+/* 議会カレンダー（2026-12-14。ホームの日めくりの1行＝見本 calendar3 の案1、月の表＝calendar2） */
+.ck-h { --c: #1f3a4d; --s: #dfe6ec; }   /* 本会議＝紺 */
+.ck-j { --c: #2f7d6d; --s: #e3f1ed; }   /* 常任委員会＝緑 */
+.ck-t { --c: #b8641c; --s: #fbeedd; }   /* 特別委員会＝橙 */
+.ck-y { --c: #6b4c9a; --s: #ece6f5; }   /* 予算・決算＝紫 */
+.ck-o { --c: #667480; --s: #eef0f2; }
+.cal-line { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #d5dce2; border-radius: 12px; padding: 0 10px; height: 46px; margin: 10px 0; color: var(--ink); text-decoration: none; overflow: hidden; white-space: nowrap; }
+.cal-mk { flex: none; width: 34px; height: 34px; border-radius: 7px; overflow: hidden; border: 1px solid #c9d1d8; text-align: center; background: #fff; }
+.cal-mk i { display: block; font-style: normal; font-size: 9px; line-height: 12px; color: #fff; background: #2f7d6d; letter-spacing: .5px; }
+.cal-mk b { display: block; font-size: 15px; line-height: 21px; }
+.cal-dw { flex: none; font-size: 12px; color: var(--muted); }
+.cal-ev { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-go { margin-left: auto; color: var(--muted); font-size: 18px; flex: none; }
+.cal-chip { display: inline-block; font-size: 13px; font-weight: 600; color: var(--c); background: var(--s); border-radius: 6px; padding: 1px 8px; }
+.cal-chip.ck-h { background: var(--c); color: #fff; }
+.cal-none { font-size: 13px; color: var(--muted); }
+.cal-none b { color: var(--ink); font-weight: 600; }
+.cal-box { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 8px; }
+.cal-hd { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 6px; }
+.cal-hd b { font-size: 16px; }
+.cal-nav { display: inline-block; min-width: 40px; text-align: center; font-size: 22px; line-height: 32px; color: var(--accent); text-decoration: none; }
+.cal-nav.off { visibility: hidden; }
+.cal-kaiki { font-size: 11px; color: #1f3a4d; background: #eef2f6; border-radius: 4px; padding: 1px 6px; margin: 0 2px 4px; }
+.cal-wk { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 11px; color: var(--muted); text-align: center; margin: 4px 0 2px; }
+.cal-wk span:first-child { color: #c0392b; } .cal-wk span:last-child { color: #2c6fb3; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--line); }
+.cal-d { border-bottom: 1px solid var(--line); min-height: 60px; padding: 2px 1px; overflow: hidden; cursor: pointer; }
+.cal-d.out { cursor: default; }
+.cal-d.ink { background: #f5f8fb; }
+.cal-d.sel { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.cal-d .n { font-size: 11px; text-align: center; line-height: 18px; }
+.cal-d.sun .n { color: #c0392b; } .cal-d.sat .n { color: #2c6fb3; }
+.cal-d.today .n span { background: var(--accent); color: #fff; border-radius: 50%; display: inline-block; width: 18px; height: 18px; }
+.cal-bar { display: block; font-size: 10px; line-height: 15px; letter-spacing: -.3px; margin: 1px 1px 0; padding: 0 2px; border-radius: 3px; background: var(--s); color: var(--c); border-left: 3px solid var(--c); white-space: nowrap; overflow: hidden; font-weight: 600; }
+.cal-bar.ck-h { background: var(--c); color: #fff; }
+.cal-list { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.cal-list h3 { font-size: 14px; margin: 0 4px 6px; }
+.cal-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); text-decoration: none; }
+.cal-row i { width: 4px; align-self: stretch; border-radius: 2px; background: var(--c); flex: none; }
+.cal-row .t { flex: 1; min-width: 0; }
+.cal-row .t small { display: block; font-size: 12px; color: var(--muted); }
+.cal-row .cal-k { font-size: 11px; color: var(--c); background: var(--s); border-radius: 10px; padding: 0 7px; white-space: nowrap; flex: none; }
+.cal-row .go { color: var(--muted); flex: none; }
+.cal-hint { font-size: 13px; color: var(--muted); margin: 4px; }
+.cal-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 8px 4px; }
+.cal-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 3px; vertical-align: -1px; }

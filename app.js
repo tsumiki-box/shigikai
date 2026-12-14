@@ -539,6 +539,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "fav") return favPage(p1, q);
   if (p0 === "my") return p1 === "set" ? mySet() : myPage();
   if (p0 === "guide") return guide();
+  if (p0 === "cal") return calPage(q);
   home();
 }
 
@@ -850,6 +851,7 @@ function home() {
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
     ${guideBoxHTML()}
+    ${calHomeHTML()}
     ${qhistHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
@@ -857,6 +859,110 @@ function home() {
     <a class="card row" href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ttl">ご意見・ご要望を送る</span><span class="count">↗</span></a>
     ${shurokuHTML()}
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}`;
+}
+
+// 議会カレンダー（2026-12-14 本人と決めた。見本 site/mihon/calendar3.html の案1と calendar2.html の月の表）：
+// ホームは日めくりの1行（今日の会議。なければ次の会議）、押すと月の表（#/cal?ym=2026-12）。
+// 日程は市の会議録検索システムの「議会カレンダー」から（build_site_data.py の calendar_data。COMMON.cal）。
+// 「‹」は最初の月（令和4年1月）まで。「›」は先の月に日程が載っているときだけ出す
+const CAL_KIND = { h: "本会議", y: "予算・決算", j: "常任委員会", t: "特別委員会", o: "そのほか" };
+function calShort(n) {   // 日めくりの1行に並べる短い名前
+  return n.replace(/特別委員会(?= 第)/, "").replace(/(対策)?特別委員会$|委員会$/, "").replace(/・.*$/, "").replace(/^(予算|決算)$/, "$1特別");
+}
+const CAL_TINY = { "こども文教": "文教", "消防上下水道": "消防", "経済観光環境": "経済", "大都市税財政": "大都市", "都市活性化": "都市活性", "安心社会づくり": "安心", "予算特別": "予算", "決算特別": "決算" };
+function calTiny(n) {    // 月の表のマスに入れる、もっと短い名前
+  const s = calShort(n);
+  const m = s.match(/^(予算|決算) 第(\d)分科会$/);
+  return m ? `${m[1]}${m[2]}分` : CAL_TINY[s] || s;
+}
+function calOn(y, m, d) {
+  return ((COMMON.cal && COMMON.cal.days[y]) || []).filter((e) => e[0] === m && e[1] === d);
+}
+function calNext(y, m, d) {   // (y,m,d) より後で、いちばん近い会議の日
+  const key = (Y, e) => Y * 10000 + e[0] * 100 + e[1];
+  const now = y * 10000 + m * 100 + d;
+  let best = null;
+  for (const [Y, rows] of Object.entries((COMMON.cal && COMMON.cal.days) || {}))
+    for (const e of rows) { const k = key(+Y, e); if (k > now && (!best || k < best.k)) best = { k, y: +Y, m: e[0], d: e[1] }; }
+  return best;
+}
+function calChip(e, short) {
+  return `<span class="cal-chip ck-${e[2]}">${esc(short ? calShort(e[3]) : e[3])}</span>`;
+}
+function calHomeHTML() {
+  if (!COMMON.cal) return "";
+  const t = new Date(), y = t.getFullYear(), m = t.getMonth() + 1, d = t.getDate();
+  const evs = calOn(y, m, d);
+  let body;
+  if (evs.length) body = evs.map((e) => calChip(e, true)).join(" ");
+  else {
+    const n = calNext(y, m, d);
+    const nx = n && calOn(n.y, n.m, n.d);
+    body = `<span class="cal-none">会議なし・${n
+      ? `次は <b>${n.m === m && n.y === y ? "" : n.m + "月"}${n.d}日（${WDAY[new Date(n.y, n.m - 1, n.d).getDay()]}）</b>${esc(calShort(nx[0][3]))}${nx.length > 1 ? "ほか" : ""}`
+      : "次の議会の日程は未定"}</span>`;
+  }
+  return `<a class="cal-line" href="#/cal" aria-label="議会カレンダーを開く">
+    <span class="cal-mk"><i>${m}月</i><b>${d}</b></span><span class="cal-dw">${WDAY[t.getDay()]}</span>
+    <span class="cal-ev">${body}</span><span class="cal-go">›</span></a>`;
+}
+function calPage(q) {
+  setTab("home");
+  const t = new Date(), ty = t.getFullYear(), tm = t.getMonth() + 1, td = t.getDate();
+  const mm = String(q.get("ym") || "").match(/^(\d{4})-(\d{1,2})$/);
+  let y = mm ? +mm[1] : ty, m = mm ? +mm[2] : tm;
+  const days = (COMMON.cal && COMMON.cal.days) || {};
+  const ys = Object.keys(days).map(Number).sort((a, b) => a - b);
+  const first = ys.length ? ys[0] * 100 + 1 : ty * 100 + tm;
+  // 先の月：今月より後は、日程が載っている月までにする
+  let last = ty * 100 + tm;
+  for (const Y of ys) for (const e of days[Y]) last = Math.max(last, Y * 100 + e[0]);
+  const ym = Math.min(Math.max(y * 100 + m, first), last);
+  y = Math.floor(ym / 100); m = ym % 100;
+  const mv = (k) => { const z = new Date(y, m - 1 + k, 1); return `${z.getFullYear()}-${z.getMonth() + 1}`; };
+  const isNow = y === ty && m === tm;
+  const sel0 = isNow ? td : (+q.get("d") || 0);
+  const kaiki = ((COMMON.cal && COMMON.cal.kaiki) || []).filter(([, a, b]) =>
+    a[0] * 100 + a[1] <= ym && b[0] * 100 + b[1] >= ym);
+  const inK = (d) => kaiki.some(([, a, b]) => { const k = ym * 100 + d; return a[0] * 10000 + a[1] * 100 + a[2] <= k && k <= b[0] * 10000 + b[1] * 100 + b[2]; });
+  const firstW = new Date(y, m - 1, 1).getDay(), lastD = new Date(y, m, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < firstW; i++) cells.push(0);
+  for (let d = 1; d <= lastD; d++) cells.push(d);
+  while (cells.length % 7) cells.push(0);
+  const md = (a) => `${a[1]}月${a[2]}日`;
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>議会カレンダー</h1>
+    <div class="cal-box">
+      <div class="cal-hd">${ym > first ? `<a class="cal-nav" href="#/cal?ym=${mv(-1)}" data-r="1" aria-label="前の月">‹</a>` : `<span class="cal-nav off"></span>`}
+        <b>${wareki(y)}（${y}年）${m}月</b>
+        ${ym < last ? `<a class="cal-nav" href="#/cal?ym=${mv(1)}" data-r="1" aria-label="次の月">›</a>` : `<span class="cal-nav off"></span>`}</div>
+      ${kaiki.map(([n, a, b]) => `<div class="cal-kaiki">■ ${esc(n)}　${md(a)}〜${a[0] === b[0] && a[1] === b[1] ? b[2] + "日" : md(b)}</div>`).join("")}
+      <div class="cal-wk">${[...WDAY].map((w) => `<span>${w}</span>`).join("")}</div>
+      <div class="cal-grid">${cells.map((d, i) => d ? `<div class="cal-d${i % 7 === 0 ? " sun" : ""}${i % 7 === 6 ? " sat" : ""}${isNow && d === td ? " today" : ""}${inK(d) ? " ink" : ""}" data-d="${d}">
+          <div class="n"><span>${d}</span></div>${calOn(y, m, d).map((e) => `<span class="cal-bar ck-${e[2]}">${esc(calTiny(e[3]))}</span>`).join("")}</div>` : `<div class="cal-d out"></div>`).join("")}</div>
+      <div class="cal-list" id="calList"></div>
+    </div>
+    <div class="cal-leg">${["h", "j", "t", "y"].map((k) => `<span><i class="ck-${k}"></i>${CAL_KIND[k]}</span>`).join("")}</div>
+    <p class="note">日程は、市議会の会議録検索システムの<a href="https://hiroshima.gijiroku.com/g07_Nittei_Month.asp?Y1=${y}&M1=${m}&ComCls=0" target="_blank" rel="noopener">議会カレンダー ↗</a>から取っています（議会運営委員会は載っていません）。先の予定は、市が公開した分だけです。会期の帯は、本会議の最初の日から最後の日までです。</p>`;
+  view.querySelectorAll("a[data-r]").forEach((a) => a.onclick = (ev) => { ev.preventDefault(); location.replace(a.getAttribute("href")); });
+  const pick = (d) => {
+    view.querySelectorAll(".cal-d.sel").forEach((x) => x.classList.remove("sel"));
+    const c = view.querySelector(`.cal-d[data-d="${d}"]`);
+    const box = $("#calList");
+    if (!c) { box.innerHTML = `<p class="cal-hint">日を押すと、その日の会議が出ます</p>`; return; }
+    c.classList.add("sel");
+    const evs = calOn(y, m, d);
+    const past = y * 10000 + m * 100 + d <= ty * 10000 + tm * 100 + td;
+    box.innerHTML = `<h3>${m}月${d}日（${WDAY[new Date(y, m - 1, d).getDay()]}）${isNow && d === td ? "　今日" : ""}</h3>` + (evs.length ? evs.map((e) => {
+      const sub = `<span class="cal-k ck-${e[2]}">${CAL_KIND[e[2]]}</span>`;
+      const note = e[4] ? `<small>${esc(e[4])}</small>` : "";
+      if (e[5].length) return e[5].map(([id, lb]) => `<a class="cal-row ck-${e[2]}" href="#/m/${id}"><i></i><span class="t">${esc(e[3])}${e[5].length > 1 ? `<small>${esc(lb)}</small>` : note}</span>${sub}<span class="go">›</span></a>`).join("");
+      const st = !past ? "予定" : e[6] ? `会議録はまだ・<a href="${esc(e[6])}" target="_blank" rel="noopener">録画・録音 ↗</a>` : "会議録はまだ";
+      return `<div class="cal-row ck-${e[2]}"><i></i><span class="t">${esc(e[3])}${note}<small class="st">${st}</small></span>${sub}</div>`;
+    }).join("") : `<p class="cal-hint">この日は会議がありません</p>`);
+  };
+  view.querySelectorAll(".cal-d[data-d]").forEach((c) => c.onclick = () => pick(+c.dataset.d));
+  pick(sel0);
 }
 
 // はじめての方へ（2026-12-12 本人が見本の案Bを選んだ。site/mihon/tsukaikata.html）：
