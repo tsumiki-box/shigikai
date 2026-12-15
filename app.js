@@ -36,6 +36,46 @@ const YEARS = new Map();   // 年 → {data, idx}（読み込んだ年だけ）
 const ALL = { meeting: new Map(), thread: new Map() };  // 読み込んだ全部の年の会議・やりとり
 const wareki = (y) => `令和${y - 2018}年`;
 
+/* ---------- 数え係（2026-12-15）：合言葉を入れて開いたときに、この端末で1日1回だけ「+1」を送る ----------
+ * 送るのは「今週はじめてか」「この端末をはじめて数えるか」と来た道（LINE など）だけ。名前や端末を見分ける番号は送らない。
+ * ?count=off で、この端末を数えない（作者用）。?count=on で、また数える。?from=〇〇 は目印（チラシなど） */
+const COUNT_URL = "https://shigikai-count.tsumiki-box.workers.dev/hit";
+const COUNT_STORE = "gikai-note-count", COUNT_OFF = "gikai-note-count-off";
+const COUNT_TAG = (() => {
+  try {
+    const p = new URLSearchParams(location.search), tag = p.get("from") || "", mode = p.get("count");
+    if (tag || mode) {
+      p.delete("from"); p.delete("count");
+      history.replaceState(history.state, "", location.pathname + (p.toString() ? "?" + p : "") + location.hash);
+    }
+    if (mode === "off") localStorage.setItem(COUNT_OFF, "1");
+    if (mode === "on") localStorage.removeItem(COUNT_OFF);
+    if (mode === "off" || mode === "on") {
+      document.addEventListener("DOMContentLoaded", () => {
+        const d = document.createElement("div");
+        d.textContent = mode === "off" ? "この端末は、今後数えません" : "この端末を、また数えるようにしました";
+        d.style.cssText = "position:fixed;left:12px;right:12px;bottom:80px;z-index:9999;padding:14px 16px;border-radius:10px;background:#22201C;color:#fff;font-size:15px;text-align:center";
+        document.body.appendChild(d);
+        setTimeout(() => d.remove(), 6000);
+      });
+    }
+    return tag;
+  } catch (e) { return ""; }
+})();
+function countHit() {
+  try {
+    if (localStorage.getItem(COUNT_OFF)) return;
+    const now = new Date(Date.now() + 9 * 3600e3); // 日本時間
+    const day = now.toISOString().slice(0, 10);
+    const mon = new Date(now.getTime() - ((now.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
+    const s = JSON.parse(localStorage.getItem(COUNT_STORE) || "null");
+    if (s && s.d === day) return;
+    let ref = ""; try { ref = new URL(document.referrer).hostname; if (ref === location.hostname) ref = ""; } catch (e) {}
+    localStorage.setItem(COUNT_STORE, JSON.stringify({ d: day, w: mon }));
+    navigator.sendBeacon(COUNT_URL, new Blob([JSON.stringify({ c: s ? 0 : 1, w: s && s.w === mon ? 0 : 1, t: COUNT_TAG, r: ref })], { type: "text/plain" }));
+  } catch (e) { /* 数えられなくても使える */ }
+}
+
 /* ---------- 読み込み・合言葉 ---------- */
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -111,6 +151,7 @@ async function start(common) {
   try { await useYear(first); } catch (e) { view.innerHTML = `<p class="loading">データを読めませんでした。</p>`; return; }
   sel.hidden = false;
   $("#tabs").hidden = false;
+  if (!PLAIN) countHit(); // 確認用の画面では数えない
   initYougo();
   window.addEventListener("hashchange", route);
   route();
