@@ -229,6 +229,7 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .guide h2.gd-h { font-size: 17px; margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--top-h, 52px) + 56px); }
 .guide h3 { font-size: 15px; color: var(--navy); margin: 14px 0 2px; }
 .guide p { margin: 0 0 6px; }
+.guide .mk { background: linear-gradient(transparent 55%, #ffe27a 55%); } /* 使い方の大事な所に黄色の下線（2026-12-15） */
 .guide ul { margin: 4px 0 8px; padding-left: 1.3em; }
 .gd-warn { background: #fdf1ee; border-left: 4px solid #c8553d; padding: 8px 10px; border-radius: 6px; margin: 8px 0; }
 .guide details.shuroku { margin: 10px 0; }

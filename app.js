@@ -19,7 +19,7 @@
   }
 })();
 
-const SUMMARY_KYOKU = ["市長・副市長", "道路交通局", "都市整備局", "財政局", "危機管理室", "企画総務局"]; // 局の要約が済むたびに足す（2026-12-14 財政局・危機管理室・企画総務局）
+const SUMMARY_KYOKU = ["市長・副市長", "道路交通局", "都市整備局", "財政局", "危機管理室", "企画総務局", "経済観光局"]; // 局の要約が済むたびに足す（2026-12-14 財政局・危機管理室・企画総務局、12-15 経済観光局）
 const STANCES = ["実施する", "進める", "検討する", "注視する", "困難", "説明", "答えを控える"];
 const KEY_STORE = "gikai-note-key";
 const YEAR_STORE = "gikai-note-year";
@@ -1070,14 +1070,14 @@ function guide(q) {
 
     ${h(2)}
     <p>答弁の要点を短くまとめた「答弁の要約（AI）」は、すべての答弁にあるわけではありません。</p>
-    <ul><li><b>作ったもの</b>：市長・副市長、道路交通局、都市整備局、財政局、危機管理室、企画総務局の答弁（令和4〜8年）</li>
+    <ul><li><b>作ったもの</b>：市長・副市長、道路交通局、都市整備局、財政局、危機管理室、企画総務局、経済観光局の答弁（令和4〜8年）</li>
       <li><b>ほかの局</b>：順に作っています</li>
       <li>道路交通局の説明・報告の一部にも要約があります</li>
       <li>要約がない答弁も、<b>全文と検索</b>では見られます。会議の一覧では「要約あり」「全文のみ」の札で分かります</li></ul>
 
     ${h(3)}
     <p>市の会議録は、会議から公開まで数か月から1年近くかかることがあります。その間の会議の一部を、<b>録画の音声から文字に起こして</b>、「速報」の札をつけて載せていきます。</p>
-    <ul><li><b>今のところ</b>、道路交通局が関係する会議だけです（建設委員会、都市活性化対策特別委員会、決算特別委員会の建設関係と総括質疑、本会議の一般質問）</li>
+    <ul><li>今のところ、<b class="mk">道路交通局が関係する会議だけ</b>です（建設委員会、都市活性化対策特別委員会、決算特別委員会の建設関係と総括質疑、本会議の一般質問）</li>
       <li>音声からの文字起こしなので、聞き取りのまちがいがあります。発言した課長・局長などは、名前を入れず役職だけにしています</li>
       <li>会議録が公開されたら、正式な会議録に置き換えます（速報のない会議も、そのときに入ります）</li></ul>
 
@@ -1133,7 +1133,7 @@ function shurokuHTML() {
     return "まだ";
   };
   const cell = (st) => !st.total ? "－" : st.have === st.total ? "全部"
-    : `${st.last ? `${st.last[0]}月まで` : "まだ"}<small>残り${st.total - st.have}回</small>`;
+    : (st.last ? `${st.last[0]}月まで` : "まだ");
   const [bm, bd] = s.built.split("-").slice(1).map(Number);
   return `<details class="card shuroku" ${SHUROKU_OPEN ? "open" : ""} ontoggle="SHUROKU_OPEN=this.open">
     <summary><div class="row"><span class="ttl">いつまで入っている？</span><span class="count">${bm}月${bd}日 更新</span></div>
@@ -1142,8 +1142,7 @@ function shurokuHTML() {
       ${SHUROKU_KINDS.map((k) => `<tr><th>${k}</th>${ys.map((y) => `<td class="${s.years[y][k].have === s.years[y][k].total ? "" : "yet"}">${cell(s.years[y][k])}</td>`).join("")}</tr>`).join("")}
     </table>
     ${s.gian ? `<p class="meta">議案と賛否：${esc(s.gian.title)}（${+s.gian.date.slice(5, 7)}月${+s.gian.date.slice(8)}日）まで</p>` : ""}
-    <p class="meta">「残り」は、開かれたのに会議録がまだ入っていない回数です。議会タブの各月に「会議録がまだの会議」として出し、録画へのリンクを付けています。
-      委員会の会議録は、市の公開が本会議よりかなり遅れます。議会運営委員会は数に入れていません。</p>
+    <p class="meta">まだ入っていない会議は、議会タブの各月に録画へのリンクを付けて出しています。委員会の会議録は、市の公開が本会議よりかなり遅れます。</p>
   </details>`;
 }
 
@@ -1394,13 +1393,13 @@ function groupCard(g, gid, open) {
   else if (ms.some((m) => /分科会/.test(m.label))) meta += "（分科会を含む）";
   const cont = ms.filter((m) => !m.miss).map(contNote).find(Boolean);
   if (cont) meta += `　${cont}`;
-  // 閉じたままでも速報が入っていると分かるように、日付の行の頭に「速報2回」（2026-12-14 本人が見本 site/mihon/sokuho-midashi.html の案Bを選んだ）
-  const sk = ms.filter((m) => m.sokuho).length;
+  // 閉じたままでも速報が入っていると分かるように、日付の行の頭に「速報」（2026-12-14 本人が見本 site/mihon/sokuho-midashi.html の案Bを選んだ。2026-12-15 回数は外した＝「8回」と並んで分かりにくいため）
+  const sk = ms.some((m) => m.sokuho);
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
     <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${nMada ? `・<span class="mada-n">公開待ち${nMada}</span>` : ""}${KAIGI_MY
       ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.filter((m) => !m.miss).reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
       : n ? `・要約${n}` : ""}</span></div>
-    <div class="meta">${sk ? `<span class="tag sokuho sm">速報${sk}回</span>` : ""}${esc(meta)}</div></summary>
+    <div class="meta">${sk ? `<span class="tag sokuho sm">速報</span>` : ""}${esc(meta)}</div></summary>
     ${ms.map((m) => m.miss ? missDayRow(m, g) : dayRow(m, g)).join("")}</details>`;
 }
 // 月をまたぐ会期（2月定例会は3月まで、決算特別委員会は9月から10月）：同じ会議がほかの月にもあれば「2月からの続き」「3月に続く」（2026-12-14）
