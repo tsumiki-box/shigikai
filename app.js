@@ -651,7 +651,7 @@ function matomeHTML(s) {
   if (!m) return "";
   return `<div class="gmatome"><h2>この議会で決まったこと（AI）</h2>
     <ul>${m.points.map(([h, t]) => `<li><b>${esc(h)}</b>：${esc(t)}</li>`).join("")}</ul>
-    <div class="meta">市の資料（提出案件・予算の概要）と議決結果をもとに、AIがまとめました（${esc(m.made)}）。数字は資料で確かめてください。</div></div>`;
+    <div class="meta">AIのまとめ（${esc(m.made)}）。数字は資料で確かめてください。</div></div>`;
 }
 function gian(q) {
   setTab("gian");
@@ -692,7 +692,7 @@ function gian(q) {
   }
   if (others.length) html += `<details class="month gte"><summary><span class="mh"><span>報告・手続き（専決処分の報告、検査報告、会期、休会など）</span></span><span class="count">${others.length}件</span></summary>${others.map(([it]) =>
     `<div class="card"><div class="meta">${esc(gianNo(it))}</div><div>${esc(it.title)}</div><div class="meta">${kyokuTag(it.kyoku)}${esc(it.result)}</div></div>`).join("")}</details>`;
-  html += `<p class="note">出どころ：<a href="${esc(s.url)}" target="_blank" rel="noopener">市議会「会議結果」</a>と、会派ごとの賛否のPDF${s.pdfs.map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener">[${k + 1}]</a>`).join("")}。議案の説明と担当局は、市の「提出案件」（説明資料）から機械で読み取ったものです（あとから出された議案などは載っていません）。大事なときは元のPDFで確かめてください。</p>`;
+  html += `<p class="note">出どころ：<a href="${esc(s.url)}" target="_blank" rel="noopener">会議結果</a>・賛否PDF${s.pdfs.map((u, k) => ` <a href="${esc(u)}" target="_blank" rel="noopener">[${k + 1}]</a>`).join("")}・提出案件（説明は機械で読み取り。追加の議案はなし）</p>`;
   view.innerHTML = html;
   view.querySelectorAll("details.month[data-k]").forEach((d) => d.addEventListener("toggle", () => {
     d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
@@ -739,31 +739,28 @@ function gianFlowHTML() {
   return `<details class="nenpyo gflow" id="gflow"><summary>議案はどう決まる？</summary>
     <table>${steps.map(([h, t], i) => `<tr><th>${i + 1}. ${h}</th><td>${tl(t, seen)}</td></tr>`).join("")}</table>
     <p class="muted">議案が出されて決まるのは、定例会と臨時会（どちらも本会議）だけです。委員会は本会議から議案を預かって調べる場で、委員会だけで可決・否決が決まることはありません。
-    閉会中の常任委員会やテーマごとの特別委員会は、主に市の報告を聞いて質問する場です。決算は、決算特別委員会で審査したあと、次の臨時会で認定します。
-    下線の言葉は、押すと説明が出ます。</p>
+    閉会中の常任委員会やテーマごとの特別委員会は、主に市の報告を聞いて質問する場です。決算は、決算特別委員会で審査したあと、次の臨時会で認定します。</p>
     <p class="muted">根拠：<a href="${esc(COMMON.yougo?.links?.["会議規則"] || "#")}" target="_blank" rel="noopener">広島市議会会議規則</a>35条・84条、令和6・7年の会議録。</p></details>`;
 }
 
-// 委員会の画面の上に、その会議と議案の関係を一言出す
+// やりとりに要約がないときの一言（13番。2026-12-15 案B）：答えた局のうち、要約がまだの局を名前で出す。
+// 局の要約が済めば SUMMARY_KYOKU に足すだけで、この文は出なくなる
+function noSumNote(t) {
+  const ks = [...new Set((t.kyokus || []).filter((k) => k && k !== "不明" && !SUMMARY_KYOKU.includes(k)))];
+  return ks.length ? `${esc(ks.join("・"))}の答弁の要約は、まだありません（局ごとに順に作っています）。`
+    : "このやりとりの要約は、まだありません。";
+}
+
+// 会議の画面の上の一言。委員会の役割の説明は 2026-12-15 にやめた（会議名の下線で用語の説明が出るため。memo/kezuru.md）。
+// 残すのは、議員の質問がない本会議の日だけ
 function meetingRole(m) {
   let t = "";
-  if (m.kind === "常任委員会") {
-    t = sessionOf(m)
-      ? "この委員会は、本会議から付託された議案をくわしく調べる場です。可決・否決は、そのあとの本会議で決まります。"
-      : "会期の外に開かれる委員会で、議案の審査はありません。主に市の報告を聞いて質問する場です。";
-  } else if (m.kind === "特別委員会") {
-    t = "テーマごとに、主に市の報告を聞いて質問する場です。議案を決めるのは本会議です。";
-  } else if (m.kind === "予算・決算") {
-    t = /決算/.test(m.label)
-      ? "前の年度の決算を調べる場です。委員会の結論のあと、次の臨時会（本会議）で決算を認定します。"
-      : "翌年度の予算などを調べる場です。委員会で採決したあと、本会議で議決して決まります。";
-  }
-  else if (m.kind === "本会議" && m.threads.length && m.threads.every((id) => IDX.thread.get(id).type === "説明")) {
+  if (m.kind === "本会議" && m.threads.length && m.threads.every((id) => IDX.thread.get(id).type === "説明")) {
     // 議員の質問がない本会議の日（定例会の初日など）。2026-12-10
     const ts = m.threads.map((id) => IDX.thread.get(id));
     t = ts.some((x) => x.items.some((i) => i[3] === "市長"))
-      ? "この日は議員の質問はありません。市長が議案の中身を説明し、議会への報告などを聞く日です。質問と答弁は、このあとの日に行います。"
-      : "この日は議員の質問はありません。議案の採決や、報告・選任などを行う日です。";
+      ? "議員の質問はない日です（市長の議案説明など）。質問はこのあとの日です。"
+      : "議員の質問はない日です（採決・報告など）。";
   }
   return t ? `<p class="note">${tl(t)}</p>` : "";
 }
@@ -788,7 +785,7 @@ function npdfHTML(s) {
   const a = ([label, url]) => `<a class="card" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}<span class="meta">（PDF）</span> ↗</a>`;
   const main = ps.filter((p) => p[0].includes("提出案件")), rest = ps.filter((p) => !p[0].includes("提出案件"));
   return `${(main.length ? main : rest).map(a).join("")}
-    ${main.length ? `<p class="muted">議案ごとの説明と金額は「提出案件」のPDFに載っています（この議会の議案がまとめて1つのPDFに入っています）。</p>` : ""}
+    ${main.length ? `<p class="muted">説明と金額は提出案件のPDFにあります。</p>` : ""}
     ${main.length && rest.length ? `<details class="npdf"><summary>ほかの資料（予算の概要など${rest.length}件）</summary>${rest.map(a).join("")}</details>` : ""}`;
 }
 function gianItem(sid, idx) {
@@ -806,7 +803,7 @@ function gianItem(sid, idx) {
     <div class="meta">${DESC_SRC[it.desc_src] || ""}</div></div>`;
   if (it.ntext || it.kyoku) html += `<div class="card">${it.kyoku ? `<div class="meta">担当：${kyokuTag(it.kyoku)}</div>` : ""}
     ${it.ntext ? `<div class="ntext">${esc(it.ntext)}</div>` : ""}
-    <div class="meta">市の「提出案件」（説明資料）から機械で読み取ったものです。表の形の所は崩れていることがあります。</div></div>`;
+    <div class="meta">機械で読み取ったものです（表は崩れることがあります）。</div></div>`;
   if (it.votes) html += `<h2>会派ごとの賛否</h2>${voteTable(it.votes, s.kaiha, it.notes)}`;
   for (const p of it.parts || []) html += `<h2>${esc(p.label)}</h2>${voteTable(p.votes, s.kaiha, p.notes)}`;
   for (const a of it.amendments || []) html += `<h2>この議案に対する修正案</h2><p class="muted">修正案が可決されたかどうかは、元のPDFか会議録で確かめてください。</p>${voteTable(a.votes, s.kaiha, a.notes)}`;
@@ -814,7 +811,7 @@ function gianItem(sid, idx) {
     <a class="card" href="#/search?q=${enc(kw)}">会議録で「${esc(kw)}」を探す</a>
     ${it.kind === "議案" ? npdfHTML(s) : ""}
     ${s.naiyo && it.kind === "議案" ? `<a class="card" href="${esc(s.naiyo)}" target="_blank" rel="noopener">議案の内容（市のページ）↗</a>` : ""}
-    <p class="note">賛否は会派ごとです。「一部反対」は、その会派の一部の議員が反対したことを示します（だれかはPDFに書かれていません）。</p>`;
+    <p class="note">「一部反対」は、会派の一部の議員が反対したものです（だれかは不明）。</p>`;
   view.innerHTML = html;
 }
 
@@ -880,7 +877,7 @@ function home() {
       <a href="#" onclick="shareApp();return false;"><span class="ic">↗</span>アプリを<br>教える</a>
     </div>
     ${shurokuHTML()}
-    ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}`;
+    ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、${IDX.topics.length ? "要約がまだ一部だけです" : "要約はまだありません"}。</p>`}`;
 }
 
 // 議会カレンダー（2026-12-14 本人と決めた。見本 site/mihon/calendar3.html の案1と calendar2.html の月の表）：
@@ -965,13 +962,13 @@ function calPage(q) {
       <div class="cal-list" id="calList"></div>
     </div>
     <div class="cal-leg">${["h", "j", "t", "y"].map((k) => `<span><i class="ck-${k}"></i>${CAL_KIND[k]}</span>`).join("")}</div>
-    <p class="note">日程は、市議会の会議録検索システムの<a href="https://hiroshima.gijiroku.com/g07_Nittei_Month.asp?Y1=${y}&M1=${m}&ComCls=0" target="_blank" rel="noopener">議会カレンダー ↗</a>から取っています（議会運営委員会は載っていません）。先の予定は、市が公開した分だけです。会期の帯は、本会議の最初の日から最後の日までです。</p>`;
+    <p class="note">出どころ：<a href="https://hiroshima.gijiroku.com/g07_Nittei_Month.asp?Y1=${y}&M1=${m}&ComCls=0" target="_blank" rel="noopener">議会カレンダー ↗</a>（議会運営委員会は載っていません）</p>`;
   view.querySelectorAll("a[data-r]").forEach((a) => a.onclick = (ev) => { ev.preventDefault(); location.replace(a.getAttribute("href")); });
   const pick = (d) => {
     view.querySelectorAll(".cal-d.sel").forEach((x) => x.classList.remove("sel"));
     const c = view.querySelector(`.cal-d[data-d="${d}"]`);
     const box = $("#calList");
-    if (!c) { box.innerHTML = `<p class="cal-hint">日を押すと、その日の会議が出ます</p>`; return; }
+    if (!c) { box.innerHTML = `<p class="cal-hint">日を押すと会議が出ます</p>`; return; }
     c.classList.add("sel");
     const evs = calOn(y, m, d);
     const past = y * 10000 + m * 100 + d <= ty * 10000 + tm * 100 + td;
@@ -1123,7 +1120,7 @@ function qhistDel(i) { const a = qhistLoad(); a.splice(i, 1); qhistSave(a); home
 function qhistClear() { if (confirm("最近の検索を全部消しますか？")) { qhistSave([]); home(); } }
 function qhistHTML() {
   const a = qhistLoad();
-  if (!a.length) return `<p class="rhint">検索した言葉が、ここに出ます。</p>`;
+  if (!a.length) return "";
   return `<div class="rhead"><span>最近の検索</span><button type="button" onclick="qhistClear()">全部消す</button></div>
     <div class="chips">${a.map((w, i) => `<span class="chip rx"><a href="#/search?q=${enc(w)}">${esc(w)}</a><button type="button" class="x" aria-label="「${esc(w)}」を消す" onclick="qhistDel(${i})">×</button></span>`).join("")}</div>`;
 }
@@ -1413,7 +1410,7 @@ function meeting(id) {
   NAV_LABEL = `${m.label}（${m.month}/${m.day}）`;
   view.innerHTML = `<a class="back" href="${kaigiBack()}">‹ 議会の一覧</a>
     <h1>${tl(m.label)}</h1><div class="muted">${date(m)}${m.sokuho ? "" : `（${esc(m.no)}）`}</div>
-    ${m.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の音声から自動で文字にしたものです。公式の会議録ではありません。聞き間違いが含まれます（話し手は委員長の指名と、録画ページの質問者の一覧から付けました）。公式の会議録が公開されたら差し替えます。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
+    ${m.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の自動文字起こしで、公式の会議録ではありません。聞き間違いがあります。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
     ${meetingRole(m)}
     ${sessionButton(m)}
     ${COMMON.themes?.[m.label] ? `<a class="card row" href="#/iin/${enc(m.label)}"><span class="ttl">この委員会をテーマ別に見る</span><span class="count">${themeFrom(m.label)}</span></a>` : ""}
@@ -1433,7 +1430,7 @@ function myFirst(ts) {
 function noQA(m) {
   const sp = m.speeches || [];
   if (!sp.length) return `<p class="muted">質問と答弁はありません（議事の進行だけの日です）。</p>`;
-  return `<p class="note">この日は質問と答弁がありません（議事の進行だけの日です）。会議の本文をそのまま載せています。</p>
+  return `<p class="note">質問と答弁のない日です（議事の進行だけ）。</p>
     <h2>全文（${sp.length}件の発言）</h2>${sp.map((i) => speechHTML(i, { whole: true })).join("")}`;
 }
 // 特別委員会は、テーマ（局長の説明で示された議題）ごとの段に分けて並べる。ほかの会議はそのまま
@@ -1447,7 +1444,7 @@ function agendaCards(ts) {
     small = a.small;
     html += threadCard(t);
   }
-  return `<p class="note">局長の説明で示されたテーマごとに分けています。各テーマは「市の説明 → その説明への質疑」の順です。</p>${html}`;
+  return html;
 }
 
 // 特別委員会のテーマ別（年をまたいで、同じテーマの会議を古い順に）
@@ -1652,7 +1649,7 @@ function thread(id, topicN, q) {
     <div class="chips">${(ss.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>` : "";
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
-    ${t.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の音声から自動で文字にしたものです。公式の会議録ではありません。聞き間違いが含まれます（話し手は委員長の指名と、録画ページの質問者の一覧から付けました）。公式の会議録が公開されたら差し替えます。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
+    ${t.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の自動文字起こしで、公式の会議録ではありません。聞き間違いがあります。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
     ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : t.shuusei ? `<div class="muted">${SHUUSEI_TAG}</div>` : ""}
     ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
     ${metaHTML}
@@ -1660,11 +1657,11 @@ function thread(id, topicN, q) {
     ${favMemoHTML(t.id)}
     ${t.topics.length ? `<h2>答弁の要約（AI）</h2>${tocHTML}${topicsHTML}` : ss ? setsuHTML :
       (t.type === "説明"
-        ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">これは議員の質問がない、市の説明・報告の部分です。この説明・報告には、まだ要約がありません（説明・報告の要約は、いまは道路交通局の都市活性化対策特別委員会の説明と、建設委員会のテーマごとの報告だけです）。</p>` : `<p class="note">これは委員長の報告や、議員による議案の説明などの部分です。市の答弁はありません。今は要約していません（要約しているのは、質問と答弁のやりとりです）。</p>`)
-        : t.touron ? `<p class="note">${tl("これは討論です。採決の前に、議員が議案などに賛成か反対かと、その理由を述べるもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。", seen)}</p>`
-        : t.shuusei ? `<p class="note">これは議員が出した修正案の説明（趣旨説明）です。市が出した議案の一部を改める案を、提案した議員が説明するもので、市への質問ではありません。そのため市の答弁はなく、要約もしていません。</p>`
-        : noAnswer(t) ? `<p class="note">このやりとりは議員の発言だけで、市の答弁はありません（議会の運営についての話し合い、あいさつなど）。そのため要約もしていません。</p>`
-        : `<p class="note">このやりとりには要約がありません（要約しているのは、${SUMMARY_KYOKU.join("、")}が答えたやりとりです）。</p>`)}
+        ? (t.items.some((i) => i[1] === "◎") ? `<p class="note">市の説明・報告です。要約はまだありません（説明・報告の要約は、道路交通局の都市活性化と建設委員会の分だけ）。</p>` : `<p class="note">委員長報告などです。市の答弁がないので、要約はありません。</p>`)
+        : t.touron ? `<p class="note">${tl("討論（賛否と理由を述べるもの）です。市への質問ではないので、答弁と要約はありません。", seen)}</p>`
+        : t.shuusei ? `<p class="note">議員が出した修正案の説明です。市への質問ではないので、答弁と要約はありません。</p>`
+        : noAnswer(t) ? `<p class="note">議員の発言だけで市の答弁がないので、要約はありません。</p>`
+        : `<p class="note">${noSumNote(t)}</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
     <details id="zenbun" ${t.topics.length || ss ? "" : "open"}><summary>ひらく</summary>
       ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
@@ -1721,7 +1718,7 @@ function giin(q) {
     const t = (IDX.ninki.get(n) || [])[0];
     return t ? ninkiSub(t) + ninkiMid(t.g) : "";
   };
-  if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">今の名簿に載っていない人です。わかる人は、議員だったときの任期・区・会派を出しています。</p>` +
+  if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">前の任期の議員などです。</p>` +
     box(others.map((n) => row(n, otherSub(n), ((IDX.ninki.get(n) || [])[0] || {}).g?.yomi)).join(""));
   view.innerHTML = html;
 }
@@ -1781,7 +1778,7 @@ function profileHtml(name) {
     h += `<details class="card unei"><summary><span class="ttl">これまでの委員会（会議録から）</span></summary>
       ${[...byY].map(([y, rs]) => `<div class="meta">${wareki(y)}</div><ul class="plist">${rs.map(([, ik, rl, ms]) =>
         `<li>${esc(ik)}${rl !== "委員" ? ` <span class="tag">${esc(rl)}</span>` : ""} <span class="meta">${months(ms)}</span></li>`).join("")}</ul>`).join("")}
-      <p class="muted">委員会の会議録に出てきた月です。議会運営委員会などは出席者の表から、常任委員会などは表がないため「委員として発言した会議」から出しています。発言しなかった委員会は出ないことがあります。委員は毎年6月ごろに入れ替わります。</p>
+      <p class="muted">会議録から拾った月です（発言しなかった委員会は出ないことがあります）。委員は毎年6月ごろに入れ替わります。</p>
     </details>`;
   }
   // 「質問したやりとりの数」は外した（2026-12-11 本人。調べ物に使わず、討論・あいさつなども数に入ってずれるため）
@@ -1791,7 +1788,7 @@ function profileHtml(name) {
         `<a class="chip" href="#/k/${enc(k)}">${esc(k)} ${n}</a>`).join("")}</div>` : ""}
       ${(p.words || []).length ? `<div class="meta">よく使う言葉（ほかの議員より多いもの）</div><div class="chips">${p.words.map((w) =>
         `<a class="chip" href="#/search?q=${enc(w)}&all=1">${esc(w)}</a>`).join("")}</div>` : ""}
-      <p class="muted">会議録の質問を機械で数えたものです（AIの判断ではありません）。言葉は、ほかの議員があまり使わないものを出しています。</p>`;
+      <p class="muted">会議録から機械で数えたものです。</p>`;
   }
   return h;
 }
@@ -1801,7 +1798,7 @@ function toben() {
   const ks = [...IDX.kyoku].sort((a, b) =>
     (IDX.sumYear ? SUMMARY_KYOKU.includes(b[0]) - SUMMARY_KYOKU.includes(a[0]) : 0) || b[1].answers - a[1].answers);
   view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>局ごとの答弁</h1>
-    <p class="muted">局ごとの答弁の数です。委員会では課長も答えます。課長がどの局かは、役職名から推定しているものがあります。</p>
+    <p class="muted">課長の局は、役職名から推定したものを含みます。</p>
     ${ks.map(([k, v]) => `<a class="card row" href="#/k/${enc(k)}"><span class="ttl">${esc(k)}${SUMMARY_KYOKU.includes(k) && IDX.sumYear ? ' <span class="tag">要約あり</span>' : ""}</span>
       <span class="count">答弁${v.answers}回</span></a>`).join("")}`;
 }
@@ -1821,7 +1818,7 @@ function kyoku(name, q) {
   let html = `<a class="back" href="#/">‹ ホーム</a><h1>${esc(name)}</h1>
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
     ${roles.map(([r, n]) => `<a class="chip ${sel.has(r) ? "on" : ""}" href="${link(toggle(r), stance)}">${esc(r)} ${n}</a>`).join("")}</div>
-    ${roles.length > 1 ? `<p class="muted">役職はいくつも選べます。もう一度押すと外れます。</p>` : ""}`;
+    `;
   if (SUMMARY_KYOKU.includes(name) && IDX.sumYear) {
     let tps = IDX.topics.filter((tp) => tp._kyoku.includes(name));
     if (sel.size) tps = tps.filter((tp) => hasRole(tp.answerer));
@@ -1839,7 +1836,7 @@ function kyoku(name, q) {
       for (const i of t.items) if (i[1] === "◎" && i[4] === name && (!sel.size || sel.has(i[3]))) ans.push([t, i]);
     }
     ans.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
-    html += `<p class="note">この局の答弁には要約がありません。全文から抜き出して並べています。</p><h2>答弁（${ans.length}）</h2><div id="list"></div>`;
+    html += `<p class="note">この局は要約がないので、全文から抜き出しています。</p><h2>答弁（${ans.length}）</h2><div id="list"></div>`;
     view.innerHTML = html;
     $("#list").append(more(ans, ([t, i]) => {
       const m = IDX.meeting.get(t.meeting);
@@ -1986,7 +1983,7 @@ function myModeChips(after) {
 }
 function myNote() {
   const notes = [];
-  if (!IDX.sumYear && (MY.themes || []).length) notes.push(`${wareki(CUR)}はAIの要約がまだないので、${MY.kTheme !== false ? "局長と" : ""}市長・副市長の答弁は、本文の言葉で拾っています。`);
+  if (!IDX.sumYear && (MY.themes || []).length) notes.push(`${wareki(CUR)}は要約がない年なので、${MY.kTheme !== false ? "局長と" : ""}市長・副市長の答弁は本文の言葉で拾っています。`);
   return notes.length ? `<p class="note">${notes.join("")}</p>` : "";
 }
 // ホームの欄
@@ -2048,15 +2045,15 @@ function mySet() {
     <h2>局</h2>
     <select class="my-sel" onchange="MY_DRAFT={kyoku:this.value,roles:[],themes:[...(MY_THEMES[this.value]||[])]};mySet()">
       <option value="">選んでください</option>${ks.map((k) => `<option ${k === d.kyoku ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
-    ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">自分・上司・関係する課を選びます。選ばなければ局全体を出します。選んだ役職は、どの年を見ているときも使います。</p>
+    ${d.kyoku ? `<h2>見たい役職</h2><p class="muted">選ばなければ局全体を出します。</p>
       <h3 class="my-h3">${wareki(CUR)}に答弁した役職</h3>
       <div class="my-ck">${nowRs.map((x) => ckRow(x, false)).join("") || `<p class="muted">ありません。</p>`}</div>
       ${oldRs.length ? `<h3 class="my-h3">ほかの年だけの役職</h3><p class="muted">${wareki(CUR)}には答弁していない役職です。部署の名前が変わる前の分も見たいときに選びます。</p>
       <div class="my-ck">${oldRs.map((x) => ckRow(x, true)).join("")}</div>` : ""}
-      <h2>テーマで絞る</h2><p class="muted">市長・副市長の答弁は、次のテーマに当たるものだけ入れます。何も選ばなければ入れません。AIの要約がない年は、本文の言葉で拾います。</p>
+      <h2>テーマで絞る</h2><p class="muted">市長・副市長の答弁は、選んだテーマのものだけ入れます。</p>
       <div class="chips">${ts.map((g) => `<button type="button" class="chip ${d.themes.includes(g) ? "on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>
       <div class="my-ck"><button type="button" class="ck ${d.kTheme !== false ? "on" : ""}" id="myKT"><span class="box">${ck(d.kTheme !== false)}</span>${esc(d.kyoku)}長の答弁も、このテーマで絞る</button></div>
-      <p class="muted">局長は局のすべての部の答弁をするので、自分の部に関係する分だけにできます。「${esc(d.kyoku)}の全員」で見るときは絞りません。</p>` : ""}
+      <p class="muted">局長の答弁を、自分の部に関係する分だけにできます。</p>` : ""}
     <div class="my-btns">${MY ? `<button type="button" class="more" id="myDel">登録をやめる</button>` : ""}
       <button type="button" class="more my-save" id="mySave" ${d.kyoku ? "" : "disabled"}>保存</button></div>`;
   view.querySelectorAll(".ck").forEach((b) => b.onclick = () => {
@@ -2139,7 +2136,7 @@ function search(q) {
     <a class="chip ${old ? "" : "on"}" href="${url({ ...keep, ...(all && { all: 1 }) })}">新しい順</a>
     <a class="chip ${old ? "on" : ""}" href="${url({ ...keep, ...(all && { all: 1 }), o: "old" })}">古い順</a></div>`;
   html += `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
-  if (word) html += `<h2>全文の発言（${hits.length}）</h2><p class="muted">要約のない局の答弁も、ここで探せます。</p><div id="r2"></div>`;
+  if (word) html += `<h2>全文の発言（${hits.length}）</h2><div id="r2"></div>`;
   view.innerHTML = html;
   $("#r1").append(more(tps, (tp) => topicCard(tp, { q: word }), 20, "m1"));
   if (word) $("#r2").append(more(hits, ([t, i]) => {
@@ -2266,8 +2263,7 @@ function renderFs() {
     <h3>フォルダ（いくつでも選べます）</h3>
     <div class="chips">${FAV.folders.map((f) => `<button type="button" class="chip ${it.f.includes(f.id) ? "on" : ""}" onclick="favToggleFolder('${f.id}')">${it.f.includes(f.id) ? "✓ " : ""}${esc(f.name)}</button>`).join("")}
       <button type="button" class="chip add" onclick="favNewFolder(FS_KEY)">＋ 新しいフォルダ</button></div>
-    ${FAV.folders.length ? "" : `<p class="muted">フォルダはまだありません。「＋ 新しいフォルダ」で名前を付けて作れます（例：アストラム延伸）。</p>`}
-    <p class="muted">フォルダを選ばなくても保存されています（「フォルダなし」に入ります）。</p>
+    ${FAV.folders.length ? "" : `<p class="muted">「＋ 新しいフォルダ」で作れます。</p>`}
     <h3>一言メモ</h3>
     <textarea id="fsMemo" rows="2" placeholder="例：前回より一歩踏み込んだ言い方">${esc(it.memo)}</textarea>
     <div class="fs-btns"><button type="button" class="fs-ok" onclick="closeFav()">閉じる</button>
@@ -2405,7 +2401,7 @@ function favPage(fid, q) {
     ${folder ? `<div class="chips"><button type="button" class="chip" onclick="favRenameFolder('${fid}')">名前を変える</button>
       <button type="button" class="chip" onclick="favRemoveFolder('${fid}')">フォルダを消す</button></div>` : ""}
     <div class="chips"><a class="chip ${newFirst ? "" : "on"}" href="${o(false)}">古い順</a><a class="chip ${newFirst ? "on" : ""}" href="${o(true)}">新しい順</a></div>
-    ${folder && list.length > 1 ? `<p class="muted">同じ話題の答弁を年月の順に並べています。言い回しの移り変わりを比べられます。</p>` : ""}
+    
     ${list.length ? list.map(card).join("") : `<p class="muted">まだありません。答弁の ☆ を押して、このフォルダを選ぶと入ります。</p>`}`;
 }
 
