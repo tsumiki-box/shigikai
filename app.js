@@ -698,7 +698,8 @@ function gian(q) {
     d.open ? open.add(d.dataset.k) : open.delete(d.dataset.k);
   }));
 }
-// 議案タブの入口：その年の議会を、月つきの呼び名で新しい順に並べる。カードには「主に何が決まったか」
+// 議案タブの入口：その年の議会を、新しい順に白い箱1つに並べる（2026-12-15 案C。見本 site/mihon/gian-top.html）。
+// 1行＝月・定例会/臨時会の札・日付、主に何が決まったか、件数と結果。「会派から見る」はいちばん下の小さなリンクへ
 function gianSessions(sessions) {
   const rows = sessions.map((s) => {
     const sn = sessionName(s);
@@ -706,17 +707,23 @@ function gianSessions(sessions) {
     const main = s.matome?.card
       || [voted.find((it) => gianSec(it) === "予算"), voted.find((it) => gianSec(it) === "条例"), voted.find((it) => gianSec(it) === "議案")]
         .filter(Boolean).map((it) => shortGian(it.title).replace(/について$/, "")).join("／");
-    return `<a class="card sess-row" href="#/gian?s=${enc(s.id)}">
-      <div class="row"><span class="ttl">${esc(sn.name)}</span><span class="count">${esc(sn.span)} ›</span></div>
-      <div class="meta">${esc(gianCountText(s))}</div>
+    const r = sn.name.match(/^(\d+月)の(定例会|臨時会)$/);
+    const head = r ? `<b>${r[1]}</b><span class="gk${r[2] === "定例会" ? " tei" : ""}">${r[2]}</span>` : `<b>${esc(sn.name)}</b>`;
+    const mine = s.items.filter((it) => hasVotes(it) && gianSec(it) !== "議会");
+    const ng = mine.filter((it) => /否決|不同意|不認定/.test(it.result || "")).length;
+    const cnt = mine.length ? `${mine.length}件・${ng ? `<b class="sp">否決${ng}件</b>` : "すべて可決"}` : "議案なし";
+    return `<a class="grow" href="#/gian?s=${enc(s.id)}">
+      <div class="g1">${head}<span class="dt">${esc(sn.span)} ›</span></div>
       ${main ? `<div class="gmain">${esc(main)}</div>` : ""}
+      <div class="gsub">${cnt}</div>
     </a>`;
   }).join("");
   view.innerHTML = `<h1>議案と議決結果</h1>
-    <div class="muted">${wareki(CUR)}の議会（新しい順）。押すと、その議会で決まったことと議案の一覧が出ます。</div>
-    <div class="chips"><a class="chip" href="#/kaiha">会派から見る</a></div>
+    <div class="ghelp"><span class="muted">${wareki(CUR)}の議会・新しい順</span>
+      <a href="#" onclick="const d=document.getElementById('gflow');d.open=!d.open;return false;">決まり方？</a></div>
     ${gianFlowHTML()}
-    ${rows}`;
+    <div class="gbox">${rows}</div>
+    <p class="gfoot"><a href="#/kaiha">会派ごとの反対を見る ›</a></p>`;
 }
 const GIAN_OPEN = new Map(); // 開いている種類（議会ごと。議案を開いて戻っても同じ形にする）
 
@@ -729,7 +736,7 @@ function gianFlowHTML() {
     ["調べる", "委員会でくわしく質問し、委員会として「可決すべき」などの結論を出す。"],
     ["決める", "最終日の本会議で、委員長報告 → 討論 → 採決。可決・否決が決まるのはここ。"],
   ];
-  return `<details class="nenpyo"><summary>議案はどう決まる？</summary>
+  return `<details class="nenpyo gflow" id="gflow"><summary>議案はどう決まる？</summary>
     <table>${steps.map(([h, t], i) => `<tr><th>${i + 1}. ${h}</th><td>${tl(t, seen)}</td></tr>`).join("")}</table>
     <p class="muted">議案が出されて決まるのは、定例会と臨時会（どちらも本会議）だけです。委員会は本会議から議案を預かって調べる場で、委員会だけで可決・否決が決まることはありません。
     閉会中の常任委員会やテーマごとの特別委員会は、主に市の報告を聞いて質問する場です。決算は、決算特別委員会で審査したあと、次の臨時会で認定します。
@@ -1692,23 +1699,22 @@ function giin(q) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(g);
   }
-  const row = (name, sub) => {
-    const ts = IDX.byAsker.get(name) || [];
-    const n = ts.reduce((s, t) => s + t.topics.length, 0);
-    return `<a class="card row" href="#/g/${enc(name)}"><span><span class="ttl">${esc(name)}</span>
-      <span class="meta"> ${esc(sub)}</span></span><span class="count">質問${ts.length}・要約${n}</span></a>`;
-  };
+  // 1人1行（案A：名前＋ふりがな、下に会派。数字は出さない）。区・会派ごとに白い箱1つにまとめる
+  const row = (name, sub, yomi, yaku) => `<a class="gl-it" href="#/g/${enc(name)}"><span class="gl-body">
+      <span class="gl-nm">${esc(name)}${yomi ? `<span class="gl-yo">${esc(yomi)}</span>` : ""}${yaku ? `<span class="gl-yk">${esc(yaku)}</span>` : ""}</span>
+      ${sub ? `<span class="gl-sub">${esc(sub)}</span>` : ""}</span><span class="gl-gt">›</span></a>`;
+  const box = (rows) => `<div class="gl-box">${rows}</div>`;
   let html = `<h1>議員</h1>
     ${terms.length ? `<div class="chips"><a class="chip ${nk ? "" : "on"}" href="${qs({ nk: "" })}">今の議員</a>
       ${terms.map((n) => `<a class="chip ${nk === n ? "on" : ""}" href="${qs({ nk: n.id })}">${esc(ninkiLabel(n))}の任期</a>`).join("")}</div>` : ""}
     <div class="chips"><a class="chip ${by === "ku" ? "on" : ""}" href="${qs({ by: "ku" })}">区別</a>
     <a class="chip ${by === "kaiha" ? "on" : ""}" href="${qs({ by: "kaiha" })}">会派別</a></div>
     <p class="muted">${nk
-      ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの。任期の途中で退任した人は、最後にいた会派）。質問の数は、${wareki(CUR)}の会議録の「やりとり」の数です。`
-      : `名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。質問の数は、会議録の「やりとり」の数です。`}</p>`;
+      ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの。任期の途中で退任した人は、最後にいた会派）。`
+      : `名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。`}</p>`;
   for (const [k, gs] of groups) {
-    html += `<h2>${esc(k)}（${gs.length}人）</h2>` + gs.map((g) =>
-      row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + (g.yaku ? `・${g.yaku}` : "") + ninkiMid(g))).join("");
+    html += `<h2 class="gl-h">${esc(k)}<small>${gs.length}人</small></h2>` + box(gs.map((g) =>
+      row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + ninkiMid(g), g.yomi, g.yaku)).join(""));
   }
   const others = nk ? [] : [...IDX.byAsker.keys()].filter((n) => !IDX.meibo.has(n));
   const otherSub = (n) => {
@@ -1716,7 +1722,7 @@ function giin(q) {
     return t ? ninkiSub(t) + ninkiMid(t.g) : "";
   };
   if (others.length) html += `<h2>名簿にない質問者</h2><p class="muted">今の名簿に載っていない人です。わかる人は、議員だったときの任期・区・会派を出しています。</p>` +
-    others.map((n) => row(n, otherSub(n))).join("");
+    box(others.map((n) => row(n, otherSub(n), ((IDX.ninki.get(n) || [])[0] || {}).g?.yomi)).join(""));
   view.innerHTML = html;
 }
 
