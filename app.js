@@ -181,7 +181,8 @@ function buildIndex(data) {
     }
     t.topics.forEach((tp, n) => {
       tp._t = t; tp._n = n;
-      tp._kyoku = [...new Set((tp.refs || []).map((r) => seqKyoku.get(r)).filter((k) => k && SUMMARY_KYOKU.includes(k)))];
+      tp._kyokuAll = [...new Set((tp.refs || []).map((r) => seqKyoku.get(r)).filter(Boolean))];
+      tp._kyoku = tp._kyokuAll.filter((k) => SUMMARY_KYOKU.includes(k));
       tp._stances = (tp.stance || "").split("／").map((s) => s.trim());
       IDX.topics.push(tp);
     });
@@ -390,8 +391,12 @@ const SHUUSEI_TAG = `<span class="tag touron">修正案の説明</span>市の答
 const noAnswer = (t) => !t.head && !answerers(t).length;
 function threadCard(t, opts = {}) {
   const m = IDX.meeting.get(t.meeting);
+  // わたしの所属が答えた札を薄い青で塗る（2026-12-15 本人が案Aを選んだ。site/mihon/kaiki-iro.html）。
+  // 自分の局が答えたのに塗る札が1枚もない（要約のない局）ときは、1行で知らせる
+  const myK = isMine(t, MY?.kyoku) ? MY.kyoku : "";
+  const myTp = (tp) => myK && (tp._kyokuAll || []).includes(myK);
   const titles = t.topics.length
-    ? `<div class="chips">${t.topics.map((tp, n) => `<span class="chip tp-go" data-tp="${n}">${esc(tp.title)}</span>`).join("")}</div>`
+    ? `<div class="chips${myK && t.topics.some(myTp) ? " mytp" : ""}">${t.topics.map((tp, n) => `<span class="chip tp-go${myTp(tp) ? " my" : ""}" data-tp="${n}">${esc(tp.title)}</span>`).join("")}</div>${myK && !t.topics.some(myTp) ? `<div class="meta my-none">${esc(myK)}の答弁は要約がありません（全文で見られます）</div>` : ""}`
     : t.head?.sub ? `<div class="muted">${esc(t.head.sub)}</div>`
     : t.head ? "" : `<div class="muted">${esc(firstText(t).slice(0, 70))}…</div>`;
   const who = t.head ? `<div class="meta"><span class="tag setsu">説明・報告</span>${esc(speakers(t).slice(0, 3).join("、"))}</div>`
@@ -598,9 +603,8 @@ function sessionButton(m) {
   const s = sessionOf(m);
   if (!s) return "";
   const name = s.title.replace(/（.*/, "").replace(/^令和\d+年/, "");
-  return `<a class="card sess" href="#/gian?s=${enc(s.id)}">
-    <div class="ttl">この会期（${esc(name)}）で決まったこと ›</div>
-    <div class="meta">${esc(gianCountText(s))}</div></a>`;
+  // 2026-12-15 目立たない1行に（本人が案Aを選んだ。site/mihon/kaiki-iro.html）
+  return `<div class="sess-line"><a href="#/gian?s=${enc(s.id)}" title="${esc(name)}">この会期で決まったこと ›</a><span>${esc(gianCountShort(s))}</span></div>`;
 }
 
 // 議会の呼び名（2026-12-09 本人が案1を選んだ）：「令和7年第5回定例会（12月2日～12月12日）」→「12月の定例会」と「12/2〜12/12」
@@ -626,6 +630,13 @@ function gianCountText(s) {
   const parts = [n.予算 && `予算${n.予算}`, n.条例 && `条例${n.条例}`, n.決算 && `決算${n.決算}`, n.他 && `その他${n.他}`].filter(Boolean);
   const ng = mine.filter((it) => /否決|不同意|不認定/.test(it.result || "")).length;
   return `${parts.join("・") || "議案なし"}${mine.length ? (ng ? `　否決${ng}件` : "　すべて可決") : ""}`;
+}
+// 会議の画面の1行用（「26件・すべて可決」）
+function gianCountShort(s) {
+  const mine = s.items.filter((it) => hasVotes(it) && gianSec(it) !== "議会");
+  if (!mine.length) return "議案なし";
+  const ng = mine.filter((it) => /否決|不同意|不認定/.test(it.result || "")).length;
+  return `${mine.length}件・${ng ? `否決${ng}件` : "すべて可決"}`;
 }
 // 一覧に出す短い説明：AIの短い説明があればそれ、なければ市の資料の最初の行
 function gianShort(it) {
@@ -1612,7 +1623,8 @@ function thread(id, topicN, q) {
     </div>`).join("");
   // 論点の目次（2026-12-11）：押すとその論点へ飛ぶ。論点が1つだけのときは出さない
   const tocHTML = t.topics.length > 1 ? `<nav class="toc" id="toc"><div class="toc-h">目次（${t.topics.length}項目）</div><ol>${t.topics.map((tp, n) =>
-    `<li><a href="#tp${n}" data-tp="${n}">${reQBadge(t, tp, m)}${esc(tp.title)}</a></li>`).join("")}</ol></nav>` : "";
+    { const my = MY?.kyoku && (tp._kyokuAll || []).includes(MY.kyoku);
+      return `<li${my ? ` class="my"` : ""}><a href="#tp${n}" data-tp="${n}">${reQBadge(t, tp, m)}${esc(tp.title)}${my ? `<span class="kk">${esc(MY.kyoku)}</span>` : ""}</a></li>`; }).join("")}</ol></nav>` : "";
   // 説明・報告の要約（2026-12-12。答弁の要約とは別の形：要点・項目ごとのまとめ・数字と日程・項目ごとの元の文）
   const ss = t.setsumei;
   const setsuHTML = ss ? `<h2>説明の要約（AI）</h2>

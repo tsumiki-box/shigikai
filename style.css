@@ -516,3 +516,13 @@ details.gte > summary { color: var(--muted); font-weight: 400; }
 
 /* 月をまたぐ会期の「2月からの続き」（2026-12-14） */
 .dayrow .cont { display: block; font-size: 12px; color: var(--muted); }
+/* 会期のボタンを目立たない1行に（2026-12-15 案A） */
+.sess-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 4px 0 14px; font-size: 14px; }
+.sess-line a { font-weight: 700; white-space: nowrap; }
+.sess-line span { font-size: 12px; color: var(--muted); }
+/* わたしの所属が答えた札を薄い青に（2026-12-15 案A）。ほかの局の札は字を少し薄く */
+.chips.mytp .chip.my { background: #e4ecf5; border-color: #b7c9de; color: #23405f; }
+.chips.mytp .chip:not(.my) { color: #6f7b85; }
+.meta.my-none { margin-top: 4px; }
+.toc li.my a { background: #e4ecf5; border-radius: 6px; padding-left: 6px; padding-right: 6px; font-weight: 700; color: #23405f; }
+.toc .kk { font-size: 11px; color: #34557e; margin-left: 6px; font-weight: 400; }
