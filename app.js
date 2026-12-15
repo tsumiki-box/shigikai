@@ -867,8 +867,11 @@ function home() {
     ${guideBoxHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
-    <a class="card row about-l" href="#/guide"><span class="ttl">使い方・このアプリについて</span><span class="count">›</span></a>
-    <a class="card row" href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ttl">ご意見・ご要望を送る</span><span class="count">↗</span></a>
+    <div class="home-tiles">
+      <a href="#/guide"><span class="ic">?</span>使い方</a>
+      <a href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ic">✎</span>ご意見<br>ご要望</a>
+      <a href="#" onclick="shareApp();return false;"><span class="ic">↗</span>アプリを<br>教える</a>
+    </div>
     ${shurokuHTML()}
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、AIの要約を${IDX.topics.length ? "まだ一部しか" : "まだ"}作っていません。会議の全文、検索、議案の賛否は見られます。</p>`}`;
 }
@@ -2309,9 +2312,22 @@ function favRemoveFolder(fid) {
   saveFav(); location.hash = "#/fav";
 }
 
+// アプリを人に教える（2026-12-15 本人と決めた。見本 site/mihon/line-okuru2.html の案2）：
+// スマホの共有の画面（LINE・LINE WORKS・メールなど）を出す。送るのはアプリの入口のアドレスと短い紹介文だけ（合言葉は送らない）。
+// 共有の画面が出ない所（パソコンのブラウザの一部など）は、アドレスをコピーする
+const APP_URL = "https://tsumiki-box.github.io/shigikai/";
+async function shareApp() {
+  const text = "広島市議会の会議録・答弁を調べるアプリです（見るには合言葉が要ります）";
+  if (navigator.share) {
+    try { await navigator.share({ title: "広島市議会 答弁ノート", text, url: APP_URL }); return; }
+    catch (e) { if (e && e.name === "AbortError") return; /* 下へ */ }
+  }
+  copyLink("", APP_URL);
+}
+
 // リンクをコピー（受け取った人も、開くには合言葉が要る）
-async function copyLink(hash) {
-  const url = location.href.split("#")[0] + hash;
+async function copyLink(hash, full) {
+  const url = full || location.href.split("#")[0] + hash;
   try { await navigator.clipboard.writeText(url); toast("リンクをコピーしました"); return; } catch (e) { /* 下へ */ }
   const ta = document.createElement("textarea");
   ta.value = url; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";

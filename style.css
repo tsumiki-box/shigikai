@@ -211,7 +211,13 @@ summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .tile .ti-l { font-weight: 700; font-size: 15px; }
 .tile .ti-s { font-size: 12px; color: var(--muted); }
 .more-l { display: block; text-align: right; font-size: 14px; padding: 8px 2px; }
-a.card.about-l { margin-top: 18px; }
+/* ホームの下の3つのタイル（使い方・ご意見・アプリを教える。2026-12-15 案2） */
+.home-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 8px; }
+.home-tiles a { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 4px 8px;
+  text-align: center; color: var(--ink); font-size: 13px; line-height: 1.35; }
+.home-tiles a:active { background: #f0f3f4; }
+.home-tiles .ic { display: block; width: 32px; height: 32px; margin: 0 auto 5px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); line-height: 32px; font-size: 16px; font-weight: 700; }
 /* はじめての方へ（ホームの検索の下）と使い方ページ（2026-12-12 案B） */
 .guide-b { border: 1px solid #e3c84a; background: #fffbe6; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; line-height: 1.6; }
 .guide-b b { display: block; margin-bottom: 4px; }
