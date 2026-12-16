@@ -1651,6 +1651,14 @@ function reQBadge(t, tp, m) {
   const l = reQLabel(t, tp, m);
   return l ? `<span class="req">${l}</span>` : "";
 }
+// 説明・報告の見出しの下の一言。公式は「〜を行う」＋「もの」。速報は大きい議題（「空き家対策の推進について」）なので「もの」を付けず、
+// 「報告」「説明」だけのときは札と同じなので出さない（2026-12-16 本人「見本を作って」）
+const headSub = (t) => {
+  const s = t.head && t.head.sub;
+  if (!s) return "";
+  if (!t.sokuho) return `<p class="note">${esc(s)}もの</p>`;
+  return /^(報告|説明|説明・報告)$/.test(s.trim()) ? "" : `<p class="note">${esc(s)}</p>`;
+};
 function thread(id, topicN, q) {
   const t = IDX.thread.get(id) || IDX.thread.get(ALIAS.get(id));
   if (!t) return home();
@@ -1701,7 +1709,7 @@ function thread(id, topicN, q) {
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
     ${t.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の自動文字起こしで、公式の会議録ではありません。聞き間違いがあります。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
     ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : t.shuusei ? `<div class="muted">${SHUUSEI_TAG}</div>` : ""}
-    ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${t.head.sub ? `<p class="note">${esc(t.head.sub)}もの</p>` : ""}` : ""}
+    ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${headSub(t)}` : ""}
     ${metaHTML}
     <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
     ${favMemoHTML(t.id)}
