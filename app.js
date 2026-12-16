@@ -1324,7 +1324,7 @@ function kaigi(q) {
     const sub = groups.map((g) => g.short).join("・");
     const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
-      <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}${madaFuda(ms.length, items.length + ms.length)}</span>
+      <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}${madaFuda(ms.length + items.filter((m) => m.sokuho).length, items.length + ms.length)}</span>
         <span class="msub">${esc(sub || missNames(ms))}</span></span></summary>
       ${groups.map((g) => f.kinds.length ? g.items.map((m) => m.miss ? missRow(m) : meetingRow(m)).join("")
         : g.items.length === 1 ? (g.items[0].miss ? missRow(g.items[0]) : dayRow(g.items[0], g, true))
@@ -1388,13 +1388,14 @@ function meetingGroups(items) {
     return { key: k, kind: k, title, short, names, items: ms };
   });
 }
-// 会議録がまだの会議があれば「公開待ち」（全部）か「一部公開待ち」の札（2026-12-16 案B）
+// 会議録がまだの会議があれば「会議録まだ」（全部）か「会議録 一部まだ」の札。速報も公式の会議録ではないので「まだ」に数える
+// （2026-12-16 本人が見本 site/mihon/kokai-fuda.html の案Bを選んだ。月の見出しに「速報あり」は出さない＝1行に収めるため）
 function madaFuda(nMada, nAll) {
-  return nMada ? ` <span class="fuda m">${nMada < nAll ? "一部公開待ち" : "公開待ち"}</span>` : "";
+  return nMada ? ` <span class="fuda m">${nMada < nAll ? "会議録 一部まだ" : "会議録まだ"}</span>` : "";
 }
 function groupCard(g, gid, open) {
   const ms = g.items;
-  const nMada = ms.filter((m) => m.miss).length;
+  const nMada = ms.filter((m) => m.miss || m.sokuho).length;
   const days = [...new Set(ms.map((m) => m.day))].sort((a, b) => a - b).map((d) => `${d}日`).join("・");
   let meta = days;
   if ((g.kind === "常任委員会" || g.kind === "特別委員会") && g.names.length > 1)
