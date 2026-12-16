@@ -429,11 +429,19 @@ mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius
 .ss-full summary { font-size: 13px; color: var(--accent); cursor: pointer; margin: 4px 0; }
 
 /* 議案タブ：議会ごとのまとめ（2026-12-13） */
-.gmatome { background: var(--a); border: 1px solid #eadfbf; border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; }
-.gmatome h2 { margin: 0 0 6px; font-size: 16px; color: var(--navy); }
-.gmatome ul { margin: 0; padding-left: 1.2em; line-height: 1.65; font-size: 15px; }
-.gmatome li { margin-bottom: 6px; }
-.gmatome .meta { margin-top: 4px; font-size: 12px; }
+/* 案A（2026-12-16）：白いカード＋見出しの下に短い行 */
+.gmatome { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
+.gmatome h2 { margin: 0 0 8px; font-size: 16px; color: var(--navy); }
+.gmatome .ai { display: inline-block; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; line-height: 1.6; }
+.gmatome .pt { padding: 9px 0; border-top: 1px solid var(--line); }
+.gmatome .pt:first-of-type { border-top: 0; padding-top: 0; }
+.gmatome .hd { font-weight: 700; font-size: 15.5px; display: flex; align-items: center; gap: 7px; }
+.gmatome .hd::before { content: ""; flex: none; width: 4px; height: 16px; border-radius: 2px; background: var(--accent); }
+.gmatome ul { margin: 3px 0 0; padding: 0 0 0 11px; list-style: none; font-size: 14.5px; line-height: 1.6; color: #34424c; }
+.gmatome li { position: relative; padding-left: 12px; margin-bottom: 2px; }
+.gmatome li::before { content: ""; position: absolute; left: 0; top: .75em; width: 4px; height: 4px; border-radius: 50%; background: #9aa6ae; }
+.gmatome .num { font-weight: 700; color: var(--a-ink); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
+.gmatome .meta { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .gcount { margin-top: 4px; }
 .sess-row .gmain { font-size: 14px; line-height: 1.6; margin-top: 4px; color: var(--ink); }
 .tag.kyoku { background: #eef1f4; color: #44525d; margin-right: 6px; }

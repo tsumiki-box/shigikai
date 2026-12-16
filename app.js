@@ -690,10 +690,23 @@ const kyokuTag = (k) => (k ? `<span class="tag kyoku${MY?.kyoku && k.includes(MY
 function matomeHTML(s) {
   const m = s.matome;
   if (!m) return "";
-  return `<div class="gmatome"><h2>この議会で決まったこと（AI）</h2>
-    <ul>${m.points.map(([h, t]) => `<li><b>${esc(h)}</b>：${esc(t)}</li>`).join("")}</ul>
+  // 案A（2026-12-16）：白いカード。見出しの下に、文を「。」で区切って1行ずつ。金額・台数に薄い緑の印
+  return `<div class="gmatome"><h2>この議会で決まったこと<span class="ai">AI</span></h2>
+    ${m.points.map(([h, t]) => `<div class="pt"><div class="hd">${esc(h)}</div><ul>${matomeLines(t).map((l) => `<li>${matomeNum(l)}</li>`).join("")}</ul></div>`).join("")}
     <div class="meta">AIのまとめ（${esc(m.made)}）。数字は資料で確かめてください。</div></div>`;
 }
+// 「。」で区切る（かっこの中の「。」では区切らない）
+function matomeLines(t) {
+  const out = []; let cur = "", depth = 0;
+  for (const c of t) {
+    if (c === "（" || c === "(") depth++;
+    else if ((c === "）" || c === ")") && depth) depth--;
+    if (c === "。" && !depth) { if (cur.trim()) out.push(cur.trim()); cur = ""; } else cur += c;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+const matomeNum = (l) => esc(l).replace(/(約?[\d,.]+(?:万[\d,]*)?(?:億|万)?(?:円|台))/g, '<span class="num">$1</span>');
 function gian(q) {
   setTab("gian");
   const sessions = [...(D.giketsu || [])].sort((a, b) => b.id.localeCompare(a.id));  // 新しい議会から
