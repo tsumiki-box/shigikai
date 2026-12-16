@@ -1192,18 +1192,12 @@ function latestMeeting() {
   return [...D.meetings].sort((a, b) => b.year - a.year || b.month - a.month || b.day - a.day)[0];
 }
 
-// 会議の件数を中身ごとに「質問4・討論1・説明1」（2026-12-11 本人が見本 site/mihon/touron.html の案Aを選んだ）
-function kindCounts(m) {
-  const c = { 質問: 0, 討論: 0, 修正案: 0, 説明: 0 };
-  for (const id of m.threads) { const t = IDX.thread.get(id); c[t.touron ? "討論" : t.shuusei ? "修正案" : t.type === "説明" ? "説明" : "質問"]++; }
-  return Object.entries(c).filter(([, v]) => v).map(([k, v]) => k + v).join("・");
-}
+// 一覧では件数・要約の数は出さない（2026-12-16 本人が見本 site/mihon/joho-shibori.html の案Bを選び、質問・説明の数も消すことに）
 function meetingRow(m, label) {
-  const n = topicCount(m);
   return `<a class="card" href="#/m/${m.id}">
-    <div class="row"><span class="ttl">${esc(label || m.label)}${m.sokuho ? ` <span class="sokuho-big">速報</span>` : ""}</span><span class="count">${KAIGI_MY && !label
+    <div class="row"><span class="ttl">${esc(label || m.label)}${m.sokuho ? ` <span class="fuda s">速報</span>` : ""}</span><span class="count">${KAIGI_MY && !label
       ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
-      : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></div>
+      : "›"}</span></div>
     <div class="meta">${date(m)}${m.sokuho ? "" : `（${esc(m.no)}）`}</div></a>`;
 }
 
@@ -1330,8 +1324,8 @@ function kaigi(q) {
     const sub = groups.map((g) => g.short).join("・");
     const hasSum = items.some((m) => topicCount(m) > 0);
     html += `<details class="month" data-ym="${ym}"${open.has(ym) ? " open" : ""}>
-      <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}</span>
-        <span class="msub">${esc(sub || missNames(ms))}</span></span><span class="count">${items.length ? `${items.length}件` : ""}${ms.length ? `<small>${items.length ? "・" : ""}公開待ち${ms.length}</small>` : ""}</span></summary>
+      <summary><span class="mh"><span>${ym}${hasSum ? ' <span class="tag">要約あり</span>' : ""}${madaFuda(ms.length, items.length + ms.length)}</span>
+        <span class="msub">${esc(sub || missNames(ms))}</span></span></summary>
       ${groups.map((g) => f.kinds.length ? g.items.map((m) => m.miss ? missRow(m) : meetingRow(m)).join("")
         : g.items.length === 1 ? (g.items[0].miss ? missRow(g.items[0]) : dayRow(g.items[0], g, true))
         : groupCard(g, `${ym}|${g.key}`, open)).join("")}
@@ -1394,9 +1388,12 @@ function meetingGroups(items) {
     return { key: k, kind: k, title, short, names, items: ms };
   });
 }
+// 会議録がまだの会議があれば「公開待ち」（全部）か「一部公開待ち」の札（2026-12-16 案B）
+function madaFuda(nMada, nAll) {
+  return nMada ? ` <span class="fuda m">${nMada < nAll ? "一部公開待ち" : "公開待ち"}</span>` : "";
+}
 function groupCard(g, gid, open) {
   const ms = g.items;
-  const n = ms.reduce((s, m) => s + topicCount(m), 0);
   const nMada = ms.filter((m) => m.miss).length;
   const days = [...new Set(ms.map((m) => m.day))].sort((a, b) => a - b).map((d) => `${d}日`).join("・");
   let meta = days;
@@ -1409,10 +1406,9 @@ function groupCard(g, gid, open) {
   // 閉じたままでも速報が入っていると分かるように、日付の行の頭に「速報」（2026-12-14 本人が見本 site/mihon/sokuho-midashi.html の案Bを選んだ。2026-12-15 回数は外した＝「8回」と並んで分かりにくいため）
   const sk = ms.some((m) => m.sokuho);
   return `<details class="card unei grp" data-g="${esc(gid)}"${open.has(gid) ? " open" : ""}>
-    <summary><div class="row"><span class="ttl">${esc(g.title)}</span><span class="count">${ms.length}回${nMada ? `・<span class="mada-n">公開待ち${nMada}</span>` : ""}${KAIGI_MY
-      ? `・<span class="mycount">${esc(KAIGI_MY)} ${ms.filter((m) => !m.miss).reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>`
-      : n ? `・要約${n}` : ""}</span></div>
-    <div class="meta">${sk ? `<span class="tag sokuho sm">速報</span>` : ""}${esc(meta)}</div></summary>
+    <summary><div class="row"><span class="ttl">${esc(g.title)}${madaFuda(nMada, ms.length)}${sk ? `<span class="fuda s">速報</span>` : ""}</span><span class="count">${KAIGI_MY
+      ? `<span class="mycount">${esc(KAIGI_MY)} ${ms.filter((m) => !m.miss).reduce((s, m) => s + myCount(m, KAIGI_MY), 0)}件</span>` : ""}</span></div>
+    <div class="meta">${esc(meta)}</div></summary>
     ${ms.map((m) => m.miss ? missDayRow(m, g) : dayRow(m, g)).join("")}</details>`;
 }
 // 月をまたぐ会期（2月定例会は3月まで、決算特別委員会は9月から10月）：同じ会議がほかの月にもあれば「2月からの続き」「3月に続く」（2026-12-14）
@@ -1429,7 +1425,6 @@ const WDAY = "日月火水木金土";
 // solo：月の中にその種類の会議が1回だけのとき（2026-12-14 本人の希望）。まとまりの見出しがないので、会議の名前をそのまま出す。
 // 本会議・予算・決算は号の数が会期の何日目かなので、1回だけでも2号以上なら「○日目」を出す
 function dayRow(m, g, solo) {
-  const n = topicCount(m);
   const no = parseInt(m.no, 10) || 0;
   const many = g.items.some((x) => x.label === m.label && parseInt(x.no, 10) > 1)
     || (solo && (g.kind === "本会議" || g.kind === "予算・決算") && no > 1);
@@ -1439,10 +1434,10 @@ function dayRow(m, g, solo) {
   const wd = WDAY[new Date(m.year, m.month - 1, m.day).getDay()];
   return `<a class="card dayrow" href="#/m/${m.id}" aria-label="${m.month}月${m.day}日（${wd}）${esc(mid || m.label)}">
     <span class="dbox${/臨時会/.test(m.label) ? " r" : ""}${m.sokuho ? " s" : ""}"><b>${m.day}</b><small>${wd}</small></span>
-    <span class="dmid">${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}${cont ? `<small class="cont">${esc(cont)}</small>` : ""}${m.sokuho ? `${mid ? " " : ""}<span class="sokuho-big">速報</span><small class="sokuho-sub">録画からの文字起こし・公式ではありません</small>` : ""}</span>
+    <span class="dmid">${mid ? `<span class="ttl">${esc(mid)}</span>` : ""}${cont ? `<small class="cont">${esc(cont)}</small>` : ""}${m.sokuho ? `<small class="sk2"><b>速報</b>録画の文字起こし・非公式</small>` : ""}</span>
     <span class="count">${KAIGI_MY   // わたしの所属で絞っているときは「道路交通局 3件／全5件」（2026-12-12）
       ? `<span class="mycount">${esc(KAIGI_MY)} ${myCount(m, KAIGI_MY)}件</span>／全${m.threads.length}件`
-      : `${m.threads.length ? kindCounts(m) : "質疑なし"}${n ? `・要約${n}` : ""}`}</span></a>`;
+      : "›"}</span></a>`;
 }
 // まとまりの中では、見出しと同じ部分を省く（例：「決算特別委員会 第3分科会（令和6年度）」→「第3分科会」）
 function shortLabel(label, title) {
