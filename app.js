@@ -1053,6 +1053,19 @@ function guideBoxHTML() {
 
 // ご意見・ご要望（Google フォーム。2026-12-12 本人が作った。返事はしない方針）
 const IKEN_FORM = "https://docs.google.com/forms/d/e/1FAIpQLSdfILBRKehHQioakGatQ4qfQ09PAjobkqs0xFif_43a5wHWfw/viewform";
+// 「まちがいを知らせる」（2026-12-16 案A）：ご意見のフォームを「まちがいのお知らせ」と、どの画面か（番号・会議・議員・論点・住所）を入れて開く。
+// 論点ごとに出し、要約のないやりとり（説明・報告など）は上のボタンの並びに出す。名前などは入れない。
+// entry の番号はフォームの質問の番号（フォームの質問を作り直したら変わるので合わせる）
+const IKEN_SHURUI = "entry.940868522", IKEN_GAMEN = "entry.1092278734";
+function shiraseURL(t, m, n) {
+  const tp = n !== undefined ? t.topics[n] : null;
+  const who = t.asker ? `${t.asker} 議員` : t.head ? t.head.ttl : "市の説明・報告";
+  const gamen = [t.id, `${m.label}（${m.month}/${m.day}）${who}`, tp ? `論点「${tp.title}」` : "", `${APP_URL}#/t/${t.id}${tp ? "/" + n : ""}`].filter(Boolean).join("／");
+  return `${IKEN_FORM}?usp=pp_url&${IKEN_SHURUI}=${enc("まちがいのお知らせ")}&${IKEN_GAMEN}=${enc(gamen)}`;
+}
+function shiraseBtn(t, m, n) {
+  return `<a class="shirase" href="${esc(shiraseURL(t, m, n))}" target="_blank" rel="noopener">まちがいを知らせる</a>`;
+}
 // 使い方ページ（2026-12-12 本人と中身を決めた。前の「このアプリについて」の中身もここへまとめた）
 const GUIDE_SECS = ["このアプリについて", "はじめに必ず読んでください", "AIの要約について", "速報について", "使い方", "ホーム画面に追加すると便利です", "保存したものが消えるとき", "ご意見・ご要望"];
 function guide(q) {
@@ -1684,7 +1697,7 @@ function thread(id, topicN, q) {
       ${bubA(tp.answerer, tl(tp.answer, seen))}`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
       <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
-      <div class="tp-foot">${genBtn(t, tp, n)}${t.topics.length > 1 ? `<a class="to-toc" href="#toc">↑ 目次へ</a>` : ""}</div>
+      <div class="tp-foot">${genBtn(t, tp, n)}<span class="tp-r">${shiraseBtn(t, m, n)}${t.topics.length > 1 ? `<a class="to-toc" href="#toc">↑ 目次へ</a>` : ""}</span></div>
     </div>`).join("");
   // 論点の目次（2026-12-11）：押すとその論点へ飛ぶ。論点が1つだけのときは出さない
   const tocHTML = t.topics.length > 1 ? `<nav class="toc" id="toc"><div class="toc-h">目次（${t.topics.length}項目）</div><ol>${t.topics.map((tp, n) =>
@@ -1711,7 +1724,7 @@ function thread(id, topicN, q) {
     ${t.touron ? `<div class="muted">${TOURON_TAG}</div>` : t.shuusei ? `<div class="muted">${SHUUSEI_TAG}</div>` : ""}
     ${t.head ? `<div class="muted"><span class="tag setsu">説明・報告</span>${esc(speakers(t).join("、"))}</div>${headSub(t)}` : ""}
     ${metaHTML}
-    <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button></div>
+    <div class="favbar">${favBtn(t.id, true)}<button type="button" class="lnk" onclick="copyLink('#/t/${t.id}${focus ? "/" + topicN : ""}')">リンクをコピー</button>${t.topics.length ? "" : shiraseBtn(t, m)}</div>
     ${favMemoHTML(t.id)}
     ${t.topics.length ? `<h2>答弁の要約（AI）</h2>${tocHTML}${topicsHTML}` : ss ? setsuHTML :
       (t.type === "説明"
@@ -1767,7 +1780,11 @@ function giin(q) {
     <p class="muted">${nk
       ? `${esc(ninkiLabel(nk))}の任期の議員です（市議会ホームページの写し、${esc(nk.updated)}時点。会派はそのときのもの。任期の途中で退任した人は、最後にいた会派）。`
       : `名簿：市議会ホームページ（${esc(D.meibo.updated)}更新）。`}</p>`;
-  for (const [k, gs] of groups) {
+  // 区別は、どの任期も市の区の順（中区から）にそろえる（2026-12-16 本人）
+  const KU_ORDER = ["中区", "東区", "南区", "西区", "安佐南区", "安佐北区", "安芸区", "佐伯区"];
+  const kuRank = (k) => (KU_ORDER.indexOf(k) + 1) || 99;
+  const entries = by === "ku" ? [...groups].sort((a, b) => kuRank(a[0]) - kuRank(b[0])) : [...groups];
+  for (const [k, gs] of entries) {
     html += `<h2 class="gl-h">${esc(k)}<small>${gs.length}人</small></h2>` + box(gs.map((g) =>
       row(g.name, (by === "kaiha" ? g.ku : g.kaiha) + ninkiMid(g), g.yomi, g.yaku)).join(""));
   }
