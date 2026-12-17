@@ -31,6 +31,7 @@ let IDX = {};              // 今の年の索引
 let COMMON = null;         // 共通（years・meibo）
 let KEY = null;            // 暗号化版の鍵（確認用の .json のときは null）
 let PLAIN = false;         // 確認用の .json を読んでいるか
+let HASH = {};             // 年ごとの .enc の指紋（data.enc の外側の h。2026-12-17）
 let CUR = null;            // 今見ている年（西暦）
 const YEARS = new Map();   // 年 → {data, idx}（読み込んだ年だけ）
 const ALL = { meeting: new Map(), thread: new Map() };  // 読み込んだ全部の年の会議・やりとり
@@ -100,9 +101,63 @@ async function fetchData(name) {
     if (!r.ok) throw new Error(name);
     return r.json();
   }
-  const r = await fetch(`${name}.enc`, { cache: "no-store" });
+  try { return await decrypt(await fetchEnc(name), KEY); } catch (e) {
+    if (!HASH[name]) throw e;
+    // 取っておいた分が読めなかったときは、捨ててネットから1回だけ取り直す（2026-12-17 点検の指摘）
+    const cache = await openEncCache();
+    if (cache) { try { await cache.delete(`${name}.enc?h=${HASH[name]}`); } catch (e2) { /* そのまま */ } }
+    return decrypt(await fetchEnc(name, true), KEY);
+  }
+}
+
+// 鍵つきの年のデータを読む（2026-12-17 本人の希望。開くのが遅いため）。
+// data.enc の外側に年ごとの指紋（h）があれば、同じ指紋の分を端末に取っておき（Cache Storage）、次からは通信せずに使う。
+// 取っておくのは、届いた中身の指紋が合ったものだけ（公開の直後に古いファイルが届いても取っておかない）。
+// 指紋がない・Cache Storage が使えないときは、毎回サーバーに「変わったか」を聞く（no-cache）
+const ENC_CACHE = "gikai-note-enc";
+async function sha16(buf) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  return Array.from(d.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function openEncCache() {
+  try { return "caches" in window ? await caches.open(ENC_CACHE) : null; } catch (e) { return null; }
+}
+// 今の指紋と合わない分（公開で変わった年・一覧から消えた年）を端末から消す（2026-12-17 点検の指摘）
+async function pruneEncCache() {
+  const cache = await openEncCache();
+  if (!cache) return;
+  try {
+    for (const req of await cache.keys()) {
+      const u = new URL(req.url);
+      const name = u.pathname.split("/").pop().replace(/\.enc$/, "");
+      if (HASH[name] !== u.searchParams.get("h")) await cache.delete(req);
+    }
+  } catch (e) { /* 消せなくても使える */ }
+}
+async function fetchEnc(name, fresh) {
+  const h = HASH[name];
+  const cache = h ? await openEncCache() : null;
+  const url = h ? `${name}.enc?h=${h}` : `${name}.enc`;
+  if (cache && !fresh) {
+    try {
+      const hit = await cache.match(url);
+      if (hit) return JSON.parse(await hit.text());
+    } catch (e) { /* 取っておいた分が読めなければ取り直す */ }
+  }
+  const r = await fetch(url, { cache: "no-cache" });
   if (!r.ok) throw new Error(name);
-  return decrypt(await r.json(), KEY);
+  const buf = await r.arrayBuffer();
+  if (cache && (await sha16(buf)) === h) {
+    try {
+      // 同じ年の古い指紋の分は消す（端末の容量をふくらませない）
+      for (const req of await cache.keys()) {
+        const u = new URL(req.url);
+        if (u.pathname.endsWith(`/${name}.enc`) && u.searchParams.get("h") !== h) await cache.delete(req);
+      }
+      await cache.put(url, new Response(buf));
+    } catch (e) { /* 取っておけなくても使える */ }
+  }
+  return JSON.parse(new TextDecoder().decode(buf));
 }
 
 async function boot() {
@@ -112,9 +167,11 @@ async function boot() {
     if (r.ok) { PLAIN = true; start(await r.json()); return; }
   } catch (e) { /* なければ暗号化版へ */ }
 
-  const r = await fetch("data.enc", { cache: "no-store" });
+  const r = await fetch("data.enc", { cache: "no-cache" });
   if (!r.ok) { $("#loading").textContent = "データが見つかりません。"; return; }
   const enc = await r.json();
+  HASH = enc.h && typeof enc.h === "object" ? enc.h : {};
+  pruneEncCache();   // 待たずに裏で
   const saved = localStorage.getItem(KEY_STORE);
   if (saved) {
     try {
@@ -175,7 +232,12 @@ async function useYear(y) {
   $("#yearSel").value = String(y);
 }
 async function changeYear(y) {
-  await useYear(y);
+  // 読めなかったとき「読み込み中…」のまま止まらないように（2026-12-17 点検の指摘）
+  try { await useYear(y); } catch (e) {
+    view.innerHTML = `<p class="loading">データを読めませんでした。</p>`;
+    if (CUR) $("#yearSel").value = String(CUR);
+    return;
+  }
   const { path } = params();
   // その年にしかない画面（会議・やりとり・議案）を開いていたら、一覧へ戻る
   if (["m", "t", "gi"].includes(path[0])) location.hash = "#/";
