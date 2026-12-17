@@ -591,3 +591,35 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 /* 全部の年を初めて読むときの進み具合（2026-12-17） */
 .all-load p { margin: 6px 0; }
 .all-load progress { width: 70%; max-width: 280px; height: 8px; accent-color: var(--accent); }
+/* せり上がる画面を指で下へ払って閉じる（2026-12-17）：中身の端でページ全体が動いたり読み直したりしないように */
+.sheet .yg-body { overscroll-behavior: contain; }
+.sheet .yg-sheet::before { margin: 8px auto 10px; }   /* 取っ手の辺り（中身より上）を少し広くして、つかみやすく */
+
+/* 答弁ランキング（2026-12-17 見本 site/mihon/ranking.html の案C） */
+.chip.off { color: #a8b1b8; border-style: dashed; background: transparent; }
+.rk-note { font-size: 12px; color: #7a5a12; background: #fbf2dc; border-radius: 8px; padding: 6px 10px; margin: 4px 0 6px; }
+.rk-seg { display: flex; background: #e7eaec; border-radius: 10px; padding: 3px; margin: 8px 0 10px; }
+.rk-seg a { flex: 1; text-align: center; font-size: 13.5px; padding: 5px 0; border-radius: 8px; color: var(--muted); }
+.rk-seg a.on { background: #fff; color: var(--navy); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.rk { padding: 10px 14px; }
+.rk + .rk { border-top: 1px solid var(--line); }
+.rk-row { display: flex; align-items: baseline; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.rk .no { flex: none; width: 22px; text-align: right; font-weight: 700; color: var(--muted); }
+.rk:nth-child(-n+3) .no { color: var(--accent); }
+.rk .ro { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; }
+.rk .n { flex: none; font-weight: 700; font-size: 17px; color: var(--navy); }
+.rk .n small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.rk .gb { margin: 5px 0 0 32px; height: 6px; background: #eef1f2; border-radius: 3px; overflow: hidden; }
+.rk .gb i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.rk .gb i.k { background: #2d5d86; }
+.rk .ex { margin: 8px 0 2px 32px; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.rk .ex[hidden] { display: none; }
+.rk .ex .h { font-weight: 700; color: var(--a-ink); }
+.rk .ex .g { display: flex; }
+.rk .ex .g span:last-child { margin-left: auto; }
+.rk .ex .go { display: block; margin-top: 6px; font-weight: 700; }
+.rk-how { text-align: right; margin: 10px 0 0; }
+.rk-how button { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; background: #fff; }
+.rk-howbox { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; margin-top: 8px; font-size: 13px; line-height: 1.65; }
+.rk-howbox[hidden] { display: none; }
+.rk-howbox ul { margin: 0; padding-left: 1.2em; }

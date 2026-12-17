@@ -346,6 +346,7 @@ function initYougo() {
   document.body.append(sheet);
   sheet.querySelector(".yg-back").onclick = closeTerm;
   sheet.querySelector(".yg-close").onclick = closeTerm;
+  sheetSwipe(sheet, closeTerm);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeTerm(); closeFav(); } });
   // 言葉のボタンは、どの画面のものもここで受ける（details の見出しの中でも開け閉めさせない）
   document.addEventListener("click", (e) => {
@@ -391,6 +392,49 @@ function openTerm(word) {
   box.hidden = false;
   body.scrollTop = 0;
   requestAnimationFrame(() => box.classList.add("open"));
+}
+// 下からせり上がる画面（用語の説明・保存）を、指で下へ払っても閉じられるようにする（2026-12-17 本人の希望）。
+// 上の取っ手の辺りから、または中身がいちばん上のときに下へ引くと一緒に下がり、たくさん引くか素早く払えば閉じる。少しなら元に戻る。
+// 中身を読み進めているとき（いちばん上でないとき）に始めた指の動きは、ふつうのスクロールのまま
+function sheetSwipe(box, close) {
+  const sh = box.querySelector(".yg-sheet"), body = box.querySelector(".yg-body"), back = box.querySelector(".yg-back");
+  let st = null;   // 指を置いたときの様子
+  const reset = () => { sh.style.transition = sh.style.transform = back.style.transition = back.style.opacity = ""; };
+  sh.addEventListener("touchstart", (e) => {
+    if (st && st.drag) return;   // 引いている途中で2本目の指が触れても、そのまま続ける
+    if (e.touches.length !== 1 || e.target.closest("input, textarea, select")) { st = null; return; }
+    const t = e.touches[0];
+    const onTop = !body.contains(e.target) || t.clientY < body.getBoundingClientRect().top;   // 取っ手・×の辺り（中身より上）
+    st = { x: t.clientX, y: t.clientY, ok: onTop || body.scrollTop < 1, drag: false, dy: 0, pts: [[e.timeStamp, 0]] };
+  }, { passive: true });
+  sh.addEventListener("touchmove", (e) => {
+    if (!st || !st.ok) return;
+    const t = e.touches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (!st.drag) {
+      if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) >= 8 || dy <= -8) st.ok = false; return; }   // 上へ・横への動きは、ふつうのスクロールに任せる
+      if (!e.cancelable) { st.ok = false; return; }   // ブラウザが先にスクロールを始めたときは任せる
+      e.preventDefault();   // 下向きなら、動き始めのわずかな間もページを動かさない（引っ張って読み直すのも防ぐ）
+      if (dy < 8) return;
+      st.drag = true;
+      sh.style.transition = back.style.transition = "none";
+    }
+    e.preventDefault();   // 引いている間は、中身のスクロールやページの読み直しをさせない
+    const ny = st.dy = Math.max(0, dy);
+    st.pts.push([e.timeStamp, ny]);
+    while (st.pts.length > 2 && e.timeStamp - st.pts[1][0] > 100) st.pts.shift();   // 直近0.1秒ぶんだけ残して、払う速さを測る
+    sh.style.transform = `translateY(${ny}px)`;
+    back.style.opacity = String(Math.max(0, 1 - ny / sh.offsetHeight));
+  }, { passive: false });
+  sh.addEventListener("touchend", (e) => {
+    if (!st || e.touches.length) return;   // 指がまだ残っているうちは決めない
+    const s = st; st = null;
+    if (!s.drag) return;
+    const [t0, y0] = s.pts[0], v = (s.dy - y0) / Math.max(16, e.timeStamp - t0);   // 1ミリ秒あたりの px
+    const shut = s.dy > Math.min(140, sh.offsetHeight * 0.3) || (v > 0.5 && s.dy > 30);
+    reset();   // ここで transform を外すと、CSS の動きで今の位置から閉じる（または元へ戻る）
+    if (shut) close();
+  });
+  sh.addEventListener("touchcancel", () => { st = null; reset(); });   // 電話などで指の動きが取り上げられたら、元へ戻すだけ
 }
 function closeTerm() {
   const box = $("#yg");
@@ -690,6 +734,7 @@ function show(p0, p1, p2, q) {
   if (p0 === "g") return member(p1);
   if (p0 === "toben") return toben();
   if (p0 === "k") return kyoku(p1, q);
+  if (p0 === "rank") return p1 === "l" ? rankList(q) : rank(q);
   if (p0 === "search") return search(q);
   if (p0 === "gian") return gian(q);
   if (p0 === "gi") return gianItem(p1, p2);
@@ -1039,6 +1084,7 @@ function home() {
     ${guideBoxHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
+    ${COMMON.rank ? `<a class="more-l" href="#/rank">答弁ランキング ›</a>` : ""}
     <div class="home-tiles">
       <a href="#/guide"><span class="ic">?</span>使い方</a>
       <a href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ic">✎</span>ご意見<br>ご要望</a>
@@ -2026,6 +2072,7 @@ function kyoku(name, q) {
   const toggle = (r) => { const n = new Set(sel); n.has(r) ? n.delete(r) : n.add(r); return [...n].join("|"); };
   const hasRole = (answerer) => String(answerer).split("、").some((a) => sel.has(a));
   let html = `<a class="back" href="#/">‹ ホーム</a><h1>${esc(name)}</h1>
+    ${rankEntryHTML(name)}
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
     ${roles.map(([r, n]) => `<a class="chip ${sel.has(r) ? "on" : ""}" href="${link(toggle(r), stance)}">${esc(r)} ${n}</a>`).join("")}</div>
     `;
@@ -2055,6 +2102,91 @@ function kyoku(name, q) {
     }, 25));
   }
 }
+/* ---------- 答弁ランキング（2026-12-17 本人と決めた。見本 site/mihon/ranking.html の案C・memo/tsugi.md）----------
+ * 年度ごと・局ごとに、だれ（役職）の答弁が多いか。名前は出さず役職だけ。市長・副市長、説明・報告は数えない。
+ * 速報も数えるので、速報がそろうまでは道路交通局だけ（RANK_KYOKU）。集計は build_site_data.py の add_rank（COMMON.rank）
+ * 入口はホームの「答弁ランキング ›」と、局の画面のいちばん上。役職を押すと、その場で質問した議員の上位5人が開く（1つずつ）
+ */
+const RANK_KYOKU = ["道路交通局"];   // 速報が全部の局にそろったら、全部の局を足す
+const fyLabel = (fy) => `令和${fy - 2018}年度`;
+function rankFYs(k) { return Object.keys(COMMON.rank || {}).map(Number).filter((fy) => COMMON.rank[fy][k]).sort((a, b) => a - b); }
+function rankEntryHTML(k) {
+  if (!RANK_KYOKU.includes(k)) return "";
+  const fys = rankFYs(k);
+  if (!fys.length) return "";
+  const fy = fys[fys.length - 1], top = COMMON.rank[fy][k].r[0];
+  return `<div class="fgrp"><a class="fli fc3" href="#/rank?k=${enc(k)}"><span class="fi">▥</span><span class="tx"><span class="nm">この局の答弁ランキング</span>
+    <span class="last">${fyLabel(fy)} 1位：${esc(top ? top[0] : "")}</span></span><span class="chev">›</span></a></div>`;
+}
+function rank(q) {
+  setTab("home");
+  const k = RANK_KYOKU.includes(q.get("k")) ? q.get("k") : RANK_KYOKU[0];
+  const fys = rankFYs(k);
+  const fy = fys.includes(+q.get("fy")) ? +q.get("fy") : fys[fys.length - 1];
+  const ka = q.get("ka") === "1";
+  const link = (f, a) => `#/rank?k=${enc(k)}&fy=${f}${a ? "&ka=1" : ""}`;
+  const v = COMMON.rank[fy][k];
+  const rows = v.r.filter((r) => !ka || r[3]);
+  const max = rows.length ? rows[0][1] : 1;
+  const [ly, lm] = v.last.split("-").map(Number);
+  const upto = fy === fys[fys.length - 1] && !(ly === fy + 1 && lm >= 3) ? `${lm}月まで` : "";
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>答弁ランキング</h1>
+    <div class="chips">${fys.map((f) => `<a class="chip ${f === fy ? "on" : ""}" href="${link(f, ka)}">${fyLabel(f)}</a>`).join("")}</div>
+    <div class="chips">${RANK_KYOKU.map((x) => `<a class="chip ${x === k ? "on" : ""}" href="#/rank?k=${enc(x)}&fy=${fy}${ka ? "&ka=1" : ""}">${esc(x)}</a>`).join("")}<span class="chip off">全部の局（準備中）</span></div>
+    <p class="rk-note">速報（録画の文字起こし）も数えています。速報がそろったら全部の局に広げます。</p>
+    <div class="rk-seg"><a class="${ka ? "" : "on"}" href="${link(fy, false)}">全員</a><a class="${ka ? "on" : ""}" href="${link(fy, true)}">課長だけ</a></div>
+    ${upto ? `<p class="muted">${fyLabel(fy)}は${upto}の分です。</p>` : ""}
+    <div class="fgrp rk-list">${rows.map((r, n) => `<div class="rk" data-n="${n}">
+      <button type="button" class="rk-row"><span class="no">${n + 1}</span><span class="ro">${esc(r[0])}</span><span class="n">${r[1]}<small>回</small></span></button>
+      <div class="gb"><i class="${roleRank(r[0]) <= 1 ? "k" : ""}" style="width:${(r[1] / max) * 100}%"></i></div>
+      <div class="ex" hidden><div class="h">質問した議員</div>
+        ${r[4].map(([g, c]) => `<div class="g"><span>${esc(g)}</span><span>${c}回</span></div>`).join("")}
+        <a class="go" href="#/rank/l?k=${enc(k)}&fy=${fy}&r=${enc(r[0])}">答弁の一覧を見る ›</a></div></div>`).join("")}</div>
+    <div class="rk-how"><button type="button" onclick="const b=$('#rkHow');b.hidden=!b.hidden">ⓘ 集計方法について</button></div>
+    <div class="rk-howbox" id="rkHow" hidden><ul>
+      <li>市の答弁1回を1回と数えます。再質問への答弁も1回です。何人かで答えたときは、それぞれ1回です。</li>
+      <li>市長・副市長の答弁と、説明・報告は数えません。</li>
+      <li>年度は4月〜翌3月です（4月の異動に合わせるため）。</li>
+      <li>会議録がまだの会議は、速報で数えています（道路交通局が関係する会議だけ）。${v.skip ? `速報で役職が聞き取れなかった答弁（${v.skip}回）は数えていません。` : ""}</li>
+      <li>「課長だけ」は、課長（担当課長を含む）・所長・室長です。</li>
+    </ul></div>`;
+  // 役職を押すと、その場で下に開く。開くのは1つずつ（前に開いていたものは閉じる）
+  view.querySelectorAll(".rk-row").forEach((b) => b.onclick = () => {
+    const ex = b.closest(".rk").querySelector(".ex"), open = ex.hidden;
+    view.querySelectorAll(".rk .ex").forEach((e) => { e.hidden = true; });
+    ex.hidden = !open;
+  });
+}
+// 1つの役職の答弁の一覧（年度は2つの年にまたがるので、その2年を読んでから出す）
+async function rankList(q) {
+  setTab("home");
+  const k = q.get("k") || "", r = q.get("r") || "", fy = +q.get("fy");
+  const seq = routeSeq;
+  const ys = [fy, fy + 1].filter((y) => COMMON.years.includes(y));
+  if (ys.some((y) => !YEARS.has(y))) view.innerHTML = `<p class="loading">読み込み中…</p>`;
+  try { for (const y of ys) await loadYear(y); } catch (e) { view.innerHTML = `<p class="loading">データを読めませんでした。</p>`; return; }
+  if (seq !== routeSeq) return;
+  const inFY = (m) => (m.month >= 4 ? m.year : m.year - 1) === fy;
+  const ans = [];
+  for (const y of ys) for (const t of YEARS.get(y).data.threads) {
+    if (t.type !== "質疑" || t.touron || t.shuusei) continue;
+    const m = IDX.meeting.get(t.meeting);
+    if (!m || !inFY(m)) continue;
+    const mine = t.items.filter((i) => i[1] === "◎" && i[4] === k && i[3] === r);
+    if (mine.length) ans.push([t, mine]);
+  }
+  ans.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
+  const n = ans.reduce((s, a) => s + a[1].length, 0);
+  view.innerHTML = `<a class="back" href="#/rank?k=${enc(k)}&fy=${fy}">‹ 答弁ランキング</a><h1>${esc(r)}</h1>
+    <p class="muted">${esc(k)}・${fyLabel(fy)}・答弁${n}回</p><div id="list"></div>`;
+  $("#list").append(more(ans, ([t, mine]) => {
+    const m = IDX.meeting.get(t.meeting);
+    return `<a class="card" href="#/t/${t.id}?s=${mine[0][0]}"><div class="tc-top"><span class="meta">${date(m)}・${esc(m.label)}</span>${t.sokuho ? `<span class="tag sokuho">速報</span>` : ""}</div>
+      <div class="ttl">${esc(askerLabel(t))}</div><div class="meta">この役職の答弁 ${mine.length}回</div>
+      <div class="muted">${esc(mine[0][5].replace(/^［[^］]*］/, "").slice(0, 90))}…</div></a>`;
+  }, 25));
+}
+
 /* ---------- わたしの所属（2026-12-09 試作）----------
  * 局と役職を選んでおくと、その答弁をホームに並べる。市長・副市長の答弁は、選んだテーマの札が1つでも付いた論点だけ入れる。
  * 保存はこのスマホの localStorage（gikai-note-my）だけ。{kyoku, roles:[], themes:[]}
@@ -2461,6 +2593,7 @@ function ensureFs() {
   document.body.append(box);
   box.querySelector(".yg-back").onclick = closeFav;
   box.querySelector(".yg-close").onclick = closeFav;
+  sheetSwipe(box, closeFav);
   return box;
 }
 function openFav(key, isNew) {
