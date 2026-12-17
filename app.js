@@ -215,12 +215,24 @@ async function start(common) {
 }
 
 // 年のデータを読んで（まだなら）、その年を「今の年」にする
-async function loadYear(y) {
-  if (YEARS.has(y)) return YEARS.get(y);
-  const data = await fetchData(`data-${y}`);
-  const entry = { data, idx: buildIndex(data) };
-  YEARS.set(y, entry);
-  return entry;
+// 読み込み中の年は、もう一度頼まれても同じ読み込みを待つ（同じ年を2回同時に取らない。2026-12-17 点検の指摘）
+const LOADING = new Map();
+function loadYear(y) {
+  if (YEARS.has(y)) return Promise.resolve(YEARS.get(y));
+  if (!LOADING.has(y)) LOADING.set(y, (async () => {
+    const data = await fetchData(`data-${y}`);
+    const entry = { data, idx: buildIndex(data) };
+    YEARS.set(y, entry);
+    return entry;
+  })().finally(() => LOADING.delete(y)));
+  return LOADING.get(y);
+}
+// 画面を作るときに使う年のデータ（D・IDX）を、その年のものにする。CUR（見ている年）は変えない
+function viewYear(y) {
+  const e = YEARS.get(y);
+  if (!e || IDX === e.idx) return;
+  D = { ...COMMON, ...e.data };
+  IDX = e.idx;
 }
 async function useYear(y) {
   if (!YEARS.has(y)) view.innerHTML = `<p class="loading">${wareki(y)}を読み込み中…</p>`;
@@ -244,8 +256,13 @@ async function changeYear(y) {
   else if (path[0] === "gian") location.hash = "#/gian";
   else route();
 }
-async function loadAllYears() {
-  for (const y of COMMON.years) await loadYear(y);
+// まだ読んでいない年を順に読む。onStep(読み終えた数, 読む数, これから読む年) で進み具合を知らせる
+async function loadAllYears(onStep) {
+  const need = COMMON.years.filter((y) => !YEARS.has(y));
+  for (let k = 0; k < need.length; k++) {
+    if (onStep) onStep(k, need.length, need[k]);
+    await loadYear(need[k]);
+  }
 }
 
 /* ---------- 索引 ---------- */
@@ -536,8 +553,25 @@ function speechHTML(i, opts = {}) {
     : body(text);
   // 答弁（◎）には★を付けられる（要約のない年・局でも、発言1つを保存できるように）
   const fk = opts.fav && i[1] === "◎" ? `${opts.fav}~${i[0]}` : "";
-  return `<div class="speech ${i[1] === "◆" ? "q" : i[1] === "◎" ? "a" : "c"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}${fk ? favBtn(fk) : ""}</span>${fk ? favMemoHTML(fk) : ""}${inner}</div>`;
+  const hit = opts.hit ? `<span class="hit">当たった発言</span>` : "";   // 全文の検索結果から来たとき（2026-12-17）
+  return `<div class="speech ${i[1] === "◆" ? "q" : i[1] === "◎" ? "a" : "c"} ${opts.hl ? "hl" : ""}" id="s${i[0]}"><span class="who">${esc(who)}${hit}${fk ? favBtn(fk) : ""}</span>${fk ? favMemoHTML(fk) : ""}${inner}</div>`;
 }
+// 全文の発言を並べる。n（当たった発言の位置）があれば、その前後1つずつだけ出して、それより前と後は畳む（2026-12-17 本人が案Bを選んだ）
+function zenHTML(items, n, sp) {
+  if (n < 0) return items.map(sp).join("");
+  const a = Math.max(0, n - 1), b = Math.min(items.length, n + 2);
+  const fold = (its, pre) => its.length ? `<button type="button" class="zf-btn"${pre ? " data-pre=\"1\"" : ""}>${pre ? "▲ 前" : "▼ 後"}の発言を見る（${its.length}件）</button><div class="zf" hidden>${its.map(sp).join("")}</div>` : "";
+  return fold(items.slice(0, a), true) + items.slice(a, b).map(sp).join("") + fold(items.slice(b), false);
+}
+// 畳んだ発言を出す。前の発言を出すときは、今見ている発言が画面の同じ所に残るようにする（上に足した分だけずらす）
+function openFold(b, keep = true) {
+  const box = b.nextElementSibling, anchor = keep && b.dataset.pre ? box.nextElementSibling : null;
+  const y0 = anchor ? anchor.getBoundingClientRect().top : 0;
+  box.hidden = false;
+  b.remove();
+  if (anchor) window.scrollBy(0, anchor.getBoundingClientRect().top - y0);
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".zf-btn"); if (b) openFold(b); });
 function params() {
   const h = location.hash.slice(1); const qi = h.indexOf("?");
   return { path: (qi < 0 ? h : h.slice(0, qi)).split("/").filter(Boolean).map(decodeURIComponent),
@@ -576,22 +610,39 @@ async function route() {
   lastScrollKey = "";
   const { path, q } = params();
   const [p0, p1, p2] = path;
-  // リンクに年が入っている画面（会議・やりとり・議案）は、その年に切り替えてから出す
+  // リンクに年が入っている画面（会議・やりとり・議案）は、その年のデータを読んでから出す
   const y = ["m", "t", "gi"].includes(p0) ? +String(p1 || "").slice(0, 4)
     : p0 === "gian" && q.get("s") ? +q.get("s").slice(0, 4) : 0;
+  // 会議・やりとりは、別の年のものでも見ている年（右上・ホーム・議会タブ）は変えず、その画面だけその年のデータで出す（2026-12-17 本人の希望。
+  // 全部の年の検索や保存から開くと、気づかないうちに年が変わっていたため）。議案（#/gi・#/gian?s=）も同じ（点検の指摘。会議の「この会期で決まったこと」から）
+  const other = y && y !== CUR && COMMON.years.includes(y);
+  const peek = other;
   try {
-    if (y && y !== CUR && COMMON.years.includes(y)) await useYear(y);
-    if (p0 === "search" && q.get("all") === "1") {
-      if (COMMON.years.some((x) => !YEARS.has(x))) view.innerHTML = `<p class="loading">全部の年を読み込み中…</p>`;
-      await loadAllYears();
+    if (peek) {
+      if (!YEARS.has(y)) view.innerHTML = `<p class="loading">${wareki(y)}を読み込み中…</p>`;
+      await loadYear(y);
     }
-  } catch (e) { view.innerHTML = `<p class="loading">データを読めませんでした。</p>`; return; }
+    if (p0 === "search" && q.get("all") === "1") {
+      // 初めて全部の年を読むときは、待っていることと進み具合を出す（2026-12-17 ホームの検索を全部の年にしたため）
+      await loadAllYears((k, n, yy) => {
+        if (seq !== routeSeq) return;   // 読み込み中に別の画面へ移った
+        view.innerHTML = `<div class="loading all-load"><p>全部の年を読み込み中…（${k + 1}/${n}・${wareki(yy)}）</p>
+          <progress max="${n}" value="${k}"></progress><p class="muted">開いて最初の1回だけ時間がかかります</p></div>`;
+      });
+    }
+  } catch (e) {
+    // 前の画面の読み込みが失敗しても、今の画面は消さない（2026-12-17 点検の指摘）
+    if (seq === routeSeq) view.innerHTML = `<p class="loading">データを読めませんでした。<br><a href="#" onclick="route();return false;">もう一度読む</a></p>`;
+    return;
+  }
   if (seq !== routeSeq) return;   // 読み込み中に別の画面へ移った
+  viewYear(peek ? y : CUR);
   navEnter();
   NAV_LABEL = "";
   show(p0, p1, p2, q);
   navAfter(p0, q);
-  lastScrollKey = `${CUR}|${location.hash}`;
+  // 全部の年の検索は、年を外して覚える（見ている年を変えて戻っても、見ていた位置に戻す。2026-12-17 点検の指摘）
+  lastScrollKey = `${p0 === "search" && q.get("all") === "1" ? "*" : CUR}|${location.hash}`;
   window.scrollTo(0, SCROLL.get(lastScrollKey) || 0);
 }
 // 「‹」の戻るボタン（2026-12-11 本人と決めた）：アプリの中から来たときは、来た画面へ戻す（スマホの戻る操作と同じ history.back）。
@@ -976,9 +1027,10 @@ function home() {
   setTab("home");
   const hasSum = IDX.sumYear;
   // 並び（2026-12-14 本人と決めた）：カレンダー → 検索 → 最近の検索（検索とセット）→ はじめての方へ → わたしの所属
+  // ホームの検索欄と最近の検索は、最初から全部の年で探す（2026-12-17 本人の希望。見ている年だけにするのは検索の画面の「○年だけ」）
   view.innerHTML = `
     ${calHomeHTML()}
-    <form class="search big" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value);return false;">
+    <form class="search big" onsubmit="location.hash=this.q.value.trim()?'#/search?q='+encodeURIComponent(this.q.value)+'&all=1':'#/search';return false;">
       <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
       <button>検索</button>
     </form>
@@ -1251,7 +1303,7 @@ function qhistHTML() {
   const a = qhistLoad();
   if (!a.length) return "";
   return `<div class="rhead"><span>最近の検索</span><button type="button" onclick="qhistClear()">全部消す</button></div>
-    <div class="chips">${a.map((w, i) => `<span class="chip rx"><a href="#/search?q=${enc(w)}">${esc(w)}</a><button type="button" class="x" aria-label="「${esc(w)}」を消す" onclick="qhistDel(${i})">×</button></span>`).join("")}</div>`;
+    <div class="chips">${a.map((w, i) => `<span class="chip rx"><a href="#/search?q=${enc(w)}&all=1">${esc(w)}</a><button type="button" class="x" aria-label="「${esc(w)}」を消す" onclick="qhistDel(${i})">×</button></span>`).join("")}</div>`;
 }
 // 検索の言葉に当てはまる議員（名前・よみ）。検索の画面のいちばん上に出す
 function memberHits(v) {
@@ -1530,7 +1582,7 @@ const kaigiBack = () => LAST_KAIGI && LAST_KAIGI.y === CUR ? LAST_KAIGI.h : "#/k
 function meeting(id) {
   setTab("kaigi");
   const m = IDX.meeting.get(id);
-  if (!m) return home();
+  if (!m) { location.replace("#/"); return; }   // 見つからないときはホームへ（見ている年のデータで出し直す）
   const ts = m.threads.map((x) => IDX.thread.get(x));
   NAV_LABEL = `${m.label}（${m.month}/${m.day}）`;
   view.innerHTML = `<a class="back" href="${kaigiBack()}">‹ 議会の一覧</a>
@@ -1684,10 +1736,13 @@ function genJump(t, n) {
   const tp = t.topics[n], zen = $("#zenbun");
   if (!zen) return;
   zen.open = true;
+  zen.querySelectorAll(".zf-btn").forEach((b) => openFold(b, false));   // 全文の検索結果から来て前後を畳んでいたら、全部出す
   // 前に押した論点の色とマーカーを消す
+  // 全文の検索結果から来た「当たった発言」は、札と黄色を残して戻す（2026-12-17 点検の指摘）
+  const hitOpts = (i) => zen.dataset.hit === String(i[0]) ? { q: zen.dataset.q, hit: true, whole: true } : {};
   zen.querySelectorAll(".speech[data-gen]").forEach((e) => {
     const i = t.items.find((x) => String(x[0]) === e.dataset.gen);
-    if (i) e.outerHTML = speechHTML(i, { fav: t.id });
+    if (i) e.outerHTML = speechHTML(i, { fav: t.id, ...hitOpts(i) });
   });
   zen.querySelectorAll(".speech.hl").forEach((e) => e.classList.remove("hl"));
   zen.querySelectorAll(".gen-back").forEach((e) => e.remove());
@@ -1698,7 +1753,7 @@ function genJump(t, n) {
     if (!el) continue;
     const text = i[5].trim().replace(/[ 　]*\n[ 　\n]*/g, "\n");
     const mk = pickSents(text, i[1] === "◆" ? (tp.question_full || tp.question) : (tp.answer_full || tp.answer));
-    el.outerHTML = speechHTML(i, { fav: t.id, hl: true, mk, whole: mk.size > 0 });
+    el.outerHTML = speechHTML(i, { fav: t.id, hl: true, mk, ...hitOpts(i), whole: mk.size > 0 || !!hitOpts(i).whole });
     document.getElementById("s" + i[0]).dataset.gen = String(i[0]);
   }
   const first = document.getElementById("s" + its[0][0]), last = document.getElementById("s" + its.at(-1)[0]);
@@ -1736,8 +1791,9 @@ const headSub = (t) => {
 };
 function thread(id, topicN, q) {
   const t = IDX.thread.get(id) || IDX.thread.get(ALIAS.get(id));
-  if (!t) return home();
+  if (!t) { location.replace("#/"); return; }   // 見つからないときはホームへ（見ている年のデータで出し直す）
   const m = IDX.meeting.get(t.meeting);
+  const tagAll = m.year !== CUR ? "&all=1" : "";   // 見ている年と別の年のやりとりでは、テーマの札で全部の年を探す（2026-12-17 点検の指摘）
   NAV_LABEL = t.asker ? `${t.asker}議員のやりとり` : t.head ? t.head.ttl : "市の説明・報告";
   const focus =topicN !== undefined ? t.topics[+topicN] : null;
   const refs = new Set(focus ? focus.refs : []);
@@ -1749,6 +1805,10 @@ function thread(id, topicN, q) {
     if (to) { location.replace(`#/t/${to.id}?${q}`); return; }
   }
   const kwRe = q && q.get("kw") && MY ? myWordRe(MY.themes) : null;   // わたしの所属から言葉で拾って来たとき、その発言の言葉に色を付ける
+  // 全文の検索結果から来たとき（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）：当たった発言は全部開いて探した言葉に黄色、
+  // 前後の発言は1つずつだけ出し、それより前と後は「前の発言を見る」「後の発言を見る」で畳む
+  const sw = sq && q ? (q.get("q") || "").trim() : "";
+  const hitN = sw ? t.items.findIndex((i) => String(i[0]) === sq) : -1;
   const seen = new Set();   // 用語のリンクは、この画面で最初の1回だけ
   const metaHTML = `<div class="muted">${date(m)}・${tl(m.label, seen)}</div>`;
   const topicsHTML = t.topics.map((tp, n) => `
@@ -1758,7 +1818,7 @@ function thread(id, topicN, q) {
       ${tp.answer_full ? fullQA(tp, seen, t.asker) : `${bubQ(t.asker, tl(tp.question, seen))}
       ${bubA(tp.answerer, tl(tp.answer, seen))}`}
       ${(tp.promises || []).length ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : ""}
-      <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>
+      <div class="chips">${(tp.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}${tagAll}">${esc(g)}</a>`).join("")}</div>
       <div class="tp-foot">${genBtn(t, tp, n)}<span class="tp-r">${shiraseBtn(t, m, n)}${t.topics.length > 1 ? `<a class="to-toc" href="#toc">↑ 目次へ</a>` : ""}</span></div>
     </div>`).join("");
   // 論点の目次（2026-12-11）：押すとその論点へ飛ぶ。論点が1つだけのときは出さない
@@ -1779,7 +1839,7 @@ function thread(id, topicN, q) {
       <details class="ss-full"><summary>説明の元の文を見る</summary>${bubA(k.who, k.full.split(/\n\s*\n/).map((x) => `<p>${tl(x.trim(), seen)}</p>`).join(""))}</details>
       ${ss.koumoku.length > 1 ? `<div class="tp-foot"><a class="to-toc" href="#toc">↑ 目次へ</a></div>` : ""}
     </div>`).join("")}
-    <div class="chips">${(ss.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}">${esc(g)}</a>`).join("")}</div>` : "";
+    <div class="chips">${(ss.tags || []).map((g) => `<a class="tag" href="#/search?tag=${enc(g)}${tagAll}">${esc(g)}</a>`).join("")}</div>` : "";
   view.innerHTML = `<a class="back" href="#/m/${m.id}">‹ ${esc(m.label)}（${m.month}/${m.day}）</a>
     <h1>${t.asker ? `<a href="#/g/${enc(t.asker)}">${esc(t.asker)}</a> 議員` : esc(t.head ? t.head.ttl : "市の説明・報告")}</h1>
     ${t.sokuho ? `<p class="note sokuho-note"><b>速報</b>　録画の自動文字起こしで、公式の会議録ではありません。聞き間違いがあります。<a href="${m.video}" target="_blank">録画を見る</a></p>` : ""}
@@ -1796,8 +1856,9 @@ function thread(id, topicN, q) {
         : noAnswer(t) ? `<p class="note">議員の発言だけで市の答弁がないので、要約はありません。</p>`
         : `<p class="note">${noSumNote(t)}</p>`)}
     <h2>全文（${t.items.length}件の発言）</h2>
-    <details id="zenbun" ${t.topics.length || ss ? "" : "open"}><summary>ひらく</summary>
-      ${t.items.map((i) => speechHTML(i, { hl: refs.has(i[0]) || String(i[0]) === sq, fav: t.id, kw: kwRe && String(i[0]) === sq ? kwRe : null, whole: !!kwRe && String(i[0]) === sq })).join("")}
+    <details id="zenbun" ${t.topics.length || ss ? "" : "open"}${hitN >= 0 ? ` data-hit="${esc(sq)}" data-q="${esc(sw)}"` : ""}><summary>ひらく</summary>
+      ${zenHTML(t.items, hitN, (i) => { const me = String(i[0]) === sq;
+        return speechHTML(i, { hl: refs.has(i[0]) || me, fav: t.id, kw: kwRe && me ? kwRe : null, whole: (!!kwRe || hitN >= 0) && me, ...(hitN >= 0 && me ? { q: sw, hit: true } : {}) }); })}
     </details>`;
   view.querySelectorAll(".gen-btn").forEach((b) => b.onclick = () => genJump(t, +b.dataset.n));
   // 目次と「↑ 目次へ」は、画面の中で動くだけ（アドレスの # を変えると画面を作り直してしまうため）
@@ -1810,7 +1871,19 @@ function thread(id, topicN, q) {
     const el = document.getElementById("s" + sq);
     if (el) {
       for (let d = el.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
-      setTimeout(() => el.scrollIntoView({ block: "start" }), 0);
+      // 全文の検索結果から来たときは、長い発言なら最初の黄色の所が画面の真ん中に来るように
+      setTimeout(() => {
+        const mk = hitN >= 0 ? el.querySelector("mark") : null;
+        if (mk && mk.getBoundingClientRect().top - el.getBoundingClientRect().top > 300) { mk.scrollIntoView({ block: "center" }); return; }
+        // 短ければ、前の発言（と「前の発言を見る」）も見えるように、当たった発言の終わりまで画面に入る範囲で上から見せる（2026-12-17 点検の指摘）
+        let top = el;
+        for (let pv = hitN >= 0 ? el.previousElementSibling : null; pv && pv.matches(".speech, .zf-btn"); pv = pv.previousElementSibling) {
+          if (el.getBoundingClientRect().bottom - pv.getBoundingClientRect().top > window.innerHeight - 140) break;
+          top = pv;
+          if (pv.matches(".zf-btn")) break;
+        }
+        top.scrollIntoView({ block: "start" });
+      }, 0);
     }
   }
 }
@@ -2227,22 +2300,28 @@ function search(q) {
   const all = q.get("all") === "1" && COMMON.years.length > 1;
   const sets = all ? COMMON.years.map((y) => YEARS.get(y)) : [YEARS.get(CUR)];
   const topics = sets.flatMap((s) => s.idx.topics);
-  const tags = all ? countBy(topics.flatMap((tp) => tp.tags || [])) : IDX.tags;
+  const tags = all || q.get("my") === "1" && MY?.kyoku   // 所属で絞るときは、テーマもその局の項目から数える（2026-12-17 点検の指摘）
+    ? countBy(topics.filter((tp) => !(q.get("my") === "1" && MY?.kyoku) || (tp._kyokuAll || []).includes(MY.kyoku)).flatMap((tp) => tp.tags || [])) : IDX.tags;
   const old = q.get("o") === "old";   // 並び：古い順（2026-12-12。ふだんは新しい順）
-  const A = (all ? "&all=1" : "") + (old ? "&o=old" : "");
+  // わたしの所属で絞る（2026-12-17 本人の希望・改善案3）：要約は所属の局が答えた項目、全文は所属の局の答弁だけ
+  const myK = q.get("my") === "1" && MY?.kyoku ? MY.kyoku : "";
+  const A = (all ? "&all=1" : "") + (old ? "&o=old" : "") + (myK ? "&my=1" : "");
   const url = (o) => "#/search?" + new URLSearchParams(o).toString();
-  const keep = { ...(word && { q: word }), ...(tag && { tag }) };
+  const keep = { ...(word && { q: word }), ...(tag && { tag }), ...(myK && { my: 1 }) };
+  const base = { ...(word && { q: word }), ...(tag && { tag }), ...(all && { all: 1 }), ...(old && { o: "old" }) };
   let html = `<h1>検索</h1>
     <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}';return false;">
       <input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）"><button>検索</button></form>
     ${COMMON.years.length > 1 ? `<div class="chips">
       <a class="chip ${all ? "" : "on"}" href="${url({ ...keep, ...(old && { o: "old" }) })}">${wareki(CUR)}だけ</a>
       <a class="chip ${all ? "on" : ""}" href="${url({ ...keep, all: 1, ...(old && { o: "old" }) })}">全部の年</a></div>` : ""}
+    ${MY?.kyoku ? `<div class="chips"><a class="chip mychip ${myK ? "on" : ""}" href="${url(myK ? base : { ...base, my: 1 })}">★ ${esc(MY.kyoku)}</a></div>` : ""}
     ${word ? "" : `<div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="#/search?tag=${enc(t)}${A}">${esc(t)}</a>`).join("")}</div>`}`;   // 言葉で探したときはテーマのボタンを出さない（2026-12-09 案A。結果の一部に見えるため）
   if (!word && !tag) { view.innerHTML = html + `<p class="muted">言葉を入れるか、テーマを選んでください。</p>`; return; }
 
   let tps = topics;
   if (tag) tps = tps.filter((tp) => (tp.tags || []).includes(tag));
+  if (myK) tps = tps.filter((tp) => (tp._kyokuAll || []).includes(myK));
   // 言葉はスペースで区切って「かつ」で探す。質問した議員の名前・答えた人も探す対象に入れる（「アストラ　山路」で山路議員のアストラムライン。2026-12-12）
   // 名前も探すのは2つ以上の言葉のときだけ（「山路」1つなら今までどおり文の中だけ。議員の画面へのボタンは上に出る）
   const groups = searchGroups(word), byName = groups.length > 1;
@@ -2256,6 +2335,7 @@ function search(q) {
     for (const s of sets) for (const t of s.data.threads) {
       if (t.fold === undefined) t.fold = fold(t.asker || "");
       for (const i of t.items) {
+        if (myK && !(i[1] === "◎" && i[4] === myK)) continue;   // 所属で絞るときは、その局の答弁だけ
         if (i.fold === undefined) i.fold = fold(i[5]);   // そろえた形を覚えておく（2回目から速く）
         if (i.who === undefined) i.who = fold(i[2] || "") + " " + fold(i[3] || "");
         if (groups.every((g) => g.some((x) => i.fold.includes(x) || (byName && (i.who.includes(x) || t.fold.includes(x)))))) hits.push([t, i]);
@@ -2279,7 +2359,8 @@ function search(q) {
   if (word) $("#r2").append(more(hits, ([t, i]) => {
     const m = IDX.meeting.get(t.meeting);
     const who = i[1] === "◆" ? `${i[2]} 議員` : i[3];
-    return `<a class="card" href="#/t/${t.id}"><div class="meta">${date(m)}・${esc(m.label)}</div>
+    // 押したら当たった発言へ飛んで、探した言葉に黄色（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）
+    return `<a class="card" href="#/t/${t.id}?s=${i[0]}&q=${enc(word)}"><div class="meta">${date(m)}・${esc(m.label)}</div>
       <div class="ttl">${esc(who)}</div><div>${snippet(i[5], word)}</div></a>`;
   }, 20, "m2"));
 }

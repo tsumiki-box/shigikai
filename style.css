@@ -380,8 +380,8 @@ details.zen > summary { padding: 6px 2px; }
 .tabs a .i .bm { width: 18px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vertical-align: -3px; }
 .tabs a.on .i .bm { fill: currentColor; }
 /* わたしの所属（議会タブ・会議の画面。2026-12-10。色は本人が見本の案B「藍」を選んだ。site/mihon/my-iro.html） */
-.kchips .chip.mychip { border-color: #34557e; color: #34557e; }
-.kchips .chip.mychip.on { background: #34557e; border-color: #34557e; color: #fff; }
+.chip.mychip { border-color: #34557e; color: #34557e; }   /* 議会タブと検索の「わたしの所属」の札（検索は 2026-12-17） */
+.chip.mychip.on { background: #34557e; border-color: #34557e; color: #fff; }
 .mycount { color: #34557e; font-weight: 700; }
 .tag.mine { background: #e4ecf5; color: #34557e; margin-right: 6px; }
 h2.myh { color: #34557e; }
@@ -583,3 +583,11 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 /* 速報の1回分：名前の下に札と短い説明を1行で */
 .sk2 { display: block; font-size: 11px; color: #8a6a00; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk2 b { display: inline-block; background: #f2b600; color: #fff; font-size: 11px; padding: 0 6px; border-radius: 5px; margin-right: 5px; }
+/* 全文の検索結果から来たとき（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）：当たった発言の札と、前後を畳むボタン */
+.speech .hit { display: inline-block; font-size: 11px; font-weight: 700; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+.zf-btn { display: block; width: 100%; margin: 10px 0; padding: 12px 10px; border: 1px dashed var(--line); border-radius: 10px; background: #fff; color: var(--accent); font-size: 14px; cursor: pointer; }
+.zf-btn { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }   /* 上の「‹ 戻る」の帯に隠れないように */
+#zenbun { overflow-anchor: none; }   /* 前の発言を出すときの位置合わせは openFold でする（Chrome の自動の位置合わせと重ならないように） */
+/* 全部の年を初めて読むときの進み具合（2026-12-17） */
+.all-load p { margin: 6px 0; }
+.all-load progress { width: 70%; max-width: 280px; height: 8px; accent-color: var(--accent); }
