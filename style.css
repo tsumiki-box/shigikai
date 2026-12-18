@@ -135,6 +135,8 @@ details.card.unei .card { margin: 8px 0 0; }
 .topic .tp-head .who { font-weight: bold; color: var(--navy); font-size: 14px; }
 .topic .qa { margin: 6px 0 0; font-size: 15px; }
 .topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
+.topic .hit-line { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.topic .hit-line mark { color: var(--ink); }
 /* 答弁書のくわしさの要約 */
 .topic .yoten { color: var(--muted); font-size: 14px; }
 /* 会話の形（2026-12-09 本人がC案を選んだ）：質問（議員）は左、答弁（答える人は全員）は右の吹き出し */
@@ -595,7 +597,7 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 .sheet .yg-body { overscroll-behavior: contain; }
 .sheet .yg-sheet::before { margin: 8px auto 10px; }   /* 取っ手の辺り（中身より上）を少し広くして、つかみやすく */
 
-/* 答弁ランキング（2026-12-17 見本 site/mihon/ranking.html の案C） */
+/* 答弁数ランキング（2026-12-17 見本 site/mihon/ranking.html の案C） */
 .chip.off { color: #a8b1b8; border-style: dashed; background: transparent; }
 .rk-note { font-size: 12px; color: #7a5a12; background: #fbf2dc; border-radius: 8px; padding: 6px 10px; margin: 4px 0 6px; }
 .rk-seg { display: flex; background: #e7eaec; border-radius: 10px; padding: 3px; margin: 8px 0 10px; }
@@ -612,6 +614,16 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 .rk .gb { margin: 5px 0 0 32px; height: 6px; background: #eef1f2; border-radius: 3px; overflow: hidden; }
 .rk .gb i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .rk .gb i.k { background: #2d5d86; }
+/* 棒を会議の種類で色分け（2026-12-18 案A。色は議会カレンダーの .ck-* と同じ。議会運営委員会はカレンダーの .ck-o と同じ灰） */
+.rk .gb.kd { display: flex; height: 10px; }
+.rk .gb.kd i { flex: none; border-radius: 0; }
+.rk .gb i.rkc-h, .rk-lg .rkc-h { background: #1f3a4d; }
+.rk .gb i.rkc-y, .rk-lg .rkc-y { background: #6b4c9a; }
+.rk .gb i.rkc-j, .rk-lg .rkc-j { background: #2f7d6d; }
+.rk .gb i.rkc-t, .rk-lg .rkc-t { background: #b8641c; }
+.rk .gb i.rkc-g, .rk-lg .rkc-g { background: #667480; }
+.rk-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.rk-lg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 .rk .ex { margin: 8px 0 2px 32px; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
 .rk .ex[hidden] { display: none; }
 .rk .ex .h { font-weight: 700; color: var(--a-ink); }

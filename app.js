@@ -475,51 +475,224 @@ const fold = (s) => String(s ?? "")
   .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
   .replace(/　/g, " ")
   .replace(/[A-Z]/g, (c) => c.toLowerCase());
-// 言いかえ（同じものの別の書き方）。どれか1つで探すと、組の全部を探す。足すときはここに1行足す
+// 同じ言葉の別の書き方（表記ゆれ）。どれか1つで探すと、組の全部を探す。足すときは、ふさわしい所に1行足す（2026-12-18 広げた）
+// 入れるのは「書き方」だけ。平和記念公園と平和公園、路面電車と広電のような「別の言い方」は、当たりが広がりすぎるので入れない（入れるなら本人に聞く）
+// 入れないもの：ぜひ/是非（是非は「よしあし」の意味もある）、ダイヤ/ダイア（オープンダイアローグに当たる）、モニタ（モニタリングに当たる）、メモリ（メモリアルに当たる）、
+// ふるさと/故郷（ふるさと納税に当たる）、さらに/更に・すでに/既に などの副詞（言葉で探すことがなく、「変更に」が「変さらに」になるなど変な形を作る）
+// マイナンバーカード/マイナカードは略した呼び名だが、本人に見せた一覧に入っていたので入れた
 const SEARCH_ALIASES = [
+  // 交通系ICカード・アプリの名前
   ["ICOCA", "イコカ"],
   ["MOBIRY DAYS", "MOBIRYDAYS", "モビリーデイズ", "モビリデイズ", "モビリーデーズ"],
   ["PASPY", "パスピー"],
   ["Suica", "スイカ"],
+  ["ピースウイング", "ピースウィング"],
+  ["マイナンバーカード", "マイナカード"],
+  // 漢字・ひらがな・カタカナ
+  ["子ども", "子供", "こども"],
+  ["障害", "障がい", "障碍"],
+  ["まちづくり", "街づくり", "町づくり", "まち作り"],
+  ["まちなか", "街なか"],
+  ["一人一人", "一人ひとり", "ひとりひとり"],
+  ["にぎわい", "賑わい"], ["にぎわう", "賑わう"],
+  ["つながり", "繋がり"], ["つながる", "繋がる"],
+  ["ふれあい", "触れ合い"],
+  ["いきいき", "生き生き"],
+  ["くらし", "暮らし"],
+  ["ねらい", "狙い"],
+  ["かかわり", "関わり", "係わり"], ["かかわる", "関わる", "係わる"],
+  ["ごみ", "ゴミ"],
+  ["いじめ", "イジメ"],
+  ["ひきこもり", "引きこもり", "引き籠もり", "引き籠り"],
+  ["たばこ", "タバコ", "煙草"],
+  ["がん検診", "ガン検診", "癌検診"],
+  ["分かりやすい", "わかりやすい", "分かり易い"],
+  ["取りまとめ", "とりまとめ", "取り纏め", "取まとめ"],
+  // 数え方・年号
+  ["箇所", "か所", "カ所", "ヶ所", "ケ所", "ヵ所"],
+  ["か月", "カ月", "ヶ月", "ケ月", "ヵ月", "箇月"],
+  ["令和元年", "令和1年"],
+  // 送りがな
+  ["取組", "取組み", "取り組み"], ["取り組む", "取組む"], ["取り組んで", "取組んで"], ["取り組んだ", "取組んだ"],
+  ["申込", "申込み", "申し込み"], ["申し込む", "申込む"],
+  ["申し出", "申出"], ["申し入れ", "申入れ"],
+  ["問合せ", "問合わせ", "問い合わせ"],
+  ["打合せ", "打合わせ", "打ち合わせ"],
+  ["話合い", "話し合い"],
+  ["取扱い", "取扱", "取り扱い"], ["取り扱う", "取扱う"],
+  ["引き続き", "引続き"],
+  ["受付", "受付け", "受け付け"],
+  ["受け入れ", "受入れ", "受入"],
+  ["手続", "手続き"],
+  ["届出", "届け出"],
+  ["締切", "締切り", "締め切り"],
+  ["見積り", "見積もり", "見積"],
+  ["乗換", "乗換え", "乗り換え"],
+  ["乗継", "乗継ぎ", "乗り継ぎ"],
+  ["乗合", "乗合い", "乗り合い"],
+  ["乗り入れ", "乗入れ", "乗入"],
+  ["乗り場", "乗場"],
+  ["乗り降り", "乗降り"],
+  ["待合", "待合い", "待ち合い"],
+  ["割引", "割引き", "割り引き"],
+  ["売上", "売上げ", "売り上げ"],
+  ["貸付", "貸付け", "貸し付け"],
+  ["繰越", "繰越し", "繰り越し"],
+  ["払戻し", "払い戻し", "払戻"],
+  ["積立", "積立て", "積み立て"],
+  ["振込", "振込み", "振り込み"],
+  ["振り返り", "振返り"],
+  ["働きかけ", "働き掛け"],
+  ["呼びかけ", "呼び掛け"],
+  ["立ち上げ", "立上げ"],
+  ["立ち退き", "立退き"],
+  ["建て替え", "建替え", "建替"],
+  ["取り壊し", "取壊し"],
+  ["引き上げ", "引上げ"], ["引き下げ", "引下げ"], ["引き渡し", "引渡し"],
+  ["引き継ぎ", "引継ぎ", "引継"], ["引き継ぐ", "引継ぐ"],
+  ["差し押さえ", "差押え", "差押"],
+  ["切り替え", "切替え", "切替"],
+  ["入れ替え", "入替え", "入替"],
+  ["置き換え", "置換え"],
+  ["繰り返し", "繰返し"],
+  // カタカナの書き方（のばす音・ウォ／ウオ など）
+  ["コミュニティ", "コミュニティー"],
+  ["セキュリティ", "セキュリティー"],
+  ["アクセシビリティ", "アクセシビリティー"],
+  ["ファシリティ", "ファシリティー"],
+  ["コンピュータ", "コンピューター"],
+  ["サーバ", "サーバー"],
+  ["ユーザ", "ユーザー"],
+  ["プリンタ", "プリンター"],
+  ["カテゴリ", "カテゴリー"],
+  ["ライブラリ", "ライブラリー"],
+  ["エレベーター", "エレベータ"],
+  ["エスカレーター", "エスカレータ"],
+  ["コーディネーター", "コーディネータ"],
+  ["マネージャー", "マネジャー"],
+  ["マネジメント", "マネージメント"],
+  ["インターフェース", "インタフェース", "インターフェイス"],
+  ["ウォーカブル", "ウオーカブル"],
+  ["ウォーキング", "ウオーキング"],
+  ["ウォーターフロント", "ウオーターフロント"],
+  ["ウェブ", "ウエブ", "WEB"],
+  ["ソフトウェア", "ソフトウエア"],
+  ["ハードウェア", "ハードウエア"],
+  ["ウイルス", "ウィルス"],
+  ["Wi-Fi", "WiFi", "ワイファイ"],
+  ["ビジョン", "ヴィジョン"],
+  ["デジタル", "ディジタル"],
+  ["アイデア", "アイディア"],
+  ["シミュレーション", "シュミレーション"],
 ];
 const ALIAS_MAP = new Map();
 for (const g of SEARCH_ALIASES) for (const w of g) ALIAS_MAP.set(fold(w), g);
+const ALIAS_KEYS = [...ALIAS_MAP.keys()].sort((a, b) => b.length - a.length);
+// 1つの言葉の書き方の候補（2026-12-18）。言葉の中に組の言葉があれば、組のほかの書き方に置きかえた形も足す
+// 「子ども食堂」→ 子ども食堂・子供食堂・こども食堂。長い組の言葉から先に合わせる（取組み は 取組 より先）。
+// 返すのは組の元の書き方（表示用）。探すときは fold する。候補が増えすぎないよう 32 までにする
+function expandWord(w) {
+  let outs = [""];
+  for (let i = 0; i < w.length;) {
+    const k = ALIAS_KEYS.find((x) => w.startsWith(x, i));
+    let alts = k ? ALIAS_MAP.get(k) : [w[i]];
+    if (k && outs.length * alts.length > 32) alts = [k];
+    outs = outs.flatMap((o) => alts.map((a) => o + a));
+    i += k ? k.length : 1;
+  }
+  const seen = new Set(), res = [];
+  for (const o of outs) { const f = fold(o); if (!seen.has(f)) { seen.add(f); res.push(o); } }
+  return res;
+}
 // スペースで区切った言葉ごとの組（2026-12-12）。「アストラ　山路」→ [[アストラ],[山路]]。組の全部に当てはまるものだけ出す（かつ）。
 // 1つの組の中は言いかえ（どれか1つでよい）。言いかえ自体にスペースがあるもの（MOBIRY DAYS）は、全体が言いかえに当たれば区切らない
+// 置きかえで足した書き方が、名前の一部のときは当たりにしない（2026-12-18 本人「外して」）。
+// 「子ども」「子供」で探したとき、こども図書館・認定こども園・こども未来局などに当たって、子どもの施策の答弁が埋もれるため。
+// 本人が「こども」と打ったときは外さない。「子ども図書館」のように名前そのものを探したときも外さない
+// 施設・役所・委員会の名前だけを入れる。こども医療費・こども療育センター・こども家庭センターなど子どもの施策そのものは入れない
+const ALIAS_SKIP = Object.fromEntries(Object.entries({
+  "こども": ["こども図書館", "こども文化科学館", "こども科学館", "こども本の森", "こどもと青少年のエリア", "こども村", "こどもエコクラブ",
+    "こども園", "こども未来局", "こども未来調整課", "こども青少年支援部", "こども家庭庁", "こども家庭相談コーナー", "こども・家庭支援課",
+    "こども文教", "こどもゾーン"],
+}).map(([m, ns]) => [fold(m), ns.map(fold)]));
+// 言葉 w から置きかえで作った形 v のうち、外す名前があるもの → { m: 置きかえた書き方, names }
+// others は同じ検索のほかの言葉。「子ども 図書館」なら こども図書館 を探していると見て、図書館を含む名前は外さない
+function skipOf(w, v, others = []) {
+  for (const [m, names] of Object.entries(ALIAS_SKIP)) {
+    if (!v.includes(m) || w.includes(m)) continue;
+    const ns = names.filter((n) => !v.includes(n) && !(n.includes(v) && v.length > m.length) && !others.some((o) => o && n.includes(o)));
+    if (ns.length) return { m, names: ns };
+  }
+  return null;
+}
+// 文 f の i にある t が、外す名前の中にすっぽり入っているか（名前の前後にはみ出す当たりは外さない）
+function inName(f, i, t, sk) {
+  const c = i + t.indexOf(sk.m);
+  return sk.names.some((n) => { const st = c - n.indexOf(sk.m); return st >= 0 && st <= i && i + t.length <= st + n.length && f.startsWith(n, st); });
+}
+// f の中の t の位置（外す名前の中は飛ばす）。skip は searchGroups が付けた表（なければふつうに探す）
+function findT(f, t, from, skip) {
+  const sk = skip && skip.get(t);
+  let i = f.indexOf(t, from);
+  if (sk) while (i >= 0 && inName(f, i, t, sk)) i = f.indexOf(t, i + 1);
+  return i;
+}
+function hasT(f, t, skip) { return findT(f, t, 0, skip) >= 0; }
+const groupsCache = new Map();
 function searchGroups(q) {
   const f = fold(q).trim().replace(/\s+/g, " ");
   if (!f) return [];
-  const one = (w) => { const g = ALIAS_MAP.get(w); return g ? [...new Set(g.map(fold))] : [w]; };
-  if (ALIAS_MAP.has(f)) return [one(f)];
-  return [...new Set(f.split(" "))].map(one);
+  if (groupsCache.has(f)) return groupsCache.get(f);
+  const skip = new Map(), keep = new Set();
+  const ws = ALIAS_MAP.has(f) ? [f] : [...new Set(f.split(" "))];
+  const one = (w) => {
+    const vs = [...new Set(expandWord(w).map(fold))];
+    for (const v of vs) { const sk = skipOf(w, v, ws.filter((x) => x !== w)); if (sk) skip.set(v, sk); else keep.add(v); }
+    return Object.freeze(vs);
+  };
+  const r = ws.map(one);
+  for (const v of keep) skip.delete(v);   // 同じ形をほかの言葉では外さないとき（「こども 子ども」）は外さない
+  r.skip = skip;
+  Object.freeze(r);
+  if (groupsCache.size > 50) groupsCache.clear();
+  groupsCache.set(f, r);
+  return r;
 }
 // 探す言葉（そろえた形）の一覧。色を付ける所を探すのに使う
-function searchTerms(q) { return searchGroups(q).flat(); }
+function searchTerms(q) { const g = searchGroups(q), a = g.flat(); a.skip = g.skip; return a; }
 function searchWords(q) {   // 区切った言葉（元の書き方）
   const f = fold(q).trim().replace(/\s+/g, " ");
   return !f ? [] : ALIAS_MAP.has(f) ? [f] : [...new Set(f.split(" "))];
 }
+// 一緒に探す書き方（表示用）。組み合わせを並べず、当たった組のほかの書き方だけを出す（「取組の申込」→ 取組み・取り組み・申込み・申し込み）
 function aliasesOf(q) {
-  return searchWords(q).flatMap((w) => { const g = ALIAS_MAP.get(w); return g ? g.filter((x) => fold(x) !== w) : []; });
+  const out = [], seen = new Set();
+  for (const w of searchWords(q)) for (let i = 0; i < w.length;) {
+    const k = ALIAS_KEYS.find((x) => w.startsWith(x, i));
+    if (k) for (const a of ALIAS_MAP.get(k)) if (fold(a) !== k && !seen.has(fold(a))) { seen.add(fold(a)); out.push(a); }
+    i += k ? k.length : 1;
+  }
+  return out;
 }
 // 組の全部が、どれかの文に入っているか
 function matchesAll(texts, groups) {
   const fs = texts.map(fold);
-  return groups.every((g) => g.some((t) => fs.some((f) => f.includes(t))));
+  return groups.every((g) => g.some((t) => fs.some((f) => hasT(f, t, groups.skip))));
 }
 // 文の中で見つかった所 [始め, 終わり] の一覧
 function findRanges(text, terms) {
   const f = fold(text), out = [];
-  for (const t of terms) for (let i = f.indexOf(t); i >= 0; i = f.indexOf(t, i + t.length)) out.push([i, i + t.length]);
+  for (const t of terms) for (let i = findT(f, t, 0, terms.skip); i >= 0; i = findT(f, t, i + t.length, terms.skip)) out.push([i, i + t.length]);
   out.sort((a, b) => a[0] - b[0]);
   const merged = [];
   for (const r of out) { const L = merged[merged.length - 1]; if (L && r[0] <= L[1]) L[1] = Math.max(L[1], r[1]); else merged.push(r); }
   return merged;
 }
-function matches(text, terms) { const f = fold(text); return terms.some((t) => f.includes(t)); }
-function hl(text, q) {
-  const s = String(text ?? "");
-  const rs = q ? findRanges(s, searchTerms(q)) : [];
+function matches(text, terms) { const f = fold(text); return terms.some((t) => hasT(f, t, terms.skip)); }
+// from・to を渡すと、文全体で当たりを探してから、その範囲だけを出す（切り出した端で名前が切れても、名前の中の当たりに色を付けないように）
+function hl(text, q, from, to) {
+  const full = String(text ?? ""), x = from ?? 0, y = to ?? full.length, s = full.slice(x, y);
+  const rs = q ? findRanges(full, searchTerms(q)).map(([a, b]) => [Math.max(a, x) - x, Math.min(b, y) - x]).filter(([a, b]) => a < b) : [];
   if (!rs.length) return escT(s);
   let out = "", last = 0;
   for (const [a, b] of rs) { out += escT(s.slice(last, a)) + `<mark>${escT(s.slice(a, b))}</mark>`; last = b; }
@@ -529,7 +702,7 @@ function snippet(text, q, n = 60) {
   const r = q ? findRanges(text, searchTerms(q))[0] : null;
   if (!r) return escT(text.slice(0, n * 2)) + (text.length > n * 2 ? "…" : "");
   const s = Math.max(0, r[0] - n), e = Math.min(text.length, r[1] + n);
-  return (s > 0 ? "…" : "") + hl(text.slice(s, e), q) + (e < text.length ? "…" : "");
+  return (s > 0 ? "…" : "") + hl(text, q, s, e) + (e < text.length ? "…" : "");
 }
 // 説明・報告は、会議録の言葉から読んだ見出し（head.ttl）を出す（2026-12-10。scripts/setsumei_head.py）
 function askerLabel(t) { return t.asker ? `${t.asker} 議員` : t.head ? t.head.ttl : "（市の説明・報告）"; }
@@ -544,9 +717,47 @@ function topicCard(tp, opts = {}) {
   return `<a class="card topic" href="#/t/${t.id}/${tp._n}">
     <div class="tp-head"><span class="fuda">${date(m)}・${esc(m.label)}</span>${opts.noAsker ? "" : `<span class="who">${esc(askerLabel(t))}</span>`}</div>
     <div class="row"><span class="ttl">${hl(tp.title, opts.q)}</span>${stanceBadges(tp.stance)}</div>
-    <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${opts.full ? hl(tp.answer, opts.q) : snippet(tp.answer, opts.q || "", 50)}</div>
-    ${opts.full ? promises : ""}
+    <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${opts.full ? hl(tp.answer, opts.q) : snippet(tp.answer, opts.q || "", SNIP_N)}</div>
+    ${opts.full ? promises : hitLines(tp, opts.q)}
   </a>`;
+}
+// 検索結果のカードで、見出しにも答弁の行にも黄色が出ない言葉があるとき、当たった所の前後を小さい灰色で1行足す
+// （2026-12-18 本人が見本 site/mihon/kensaku-atari.html の案Bを選んだ）。言葉が2つ以上で別々の所に当たったときは2行まで
+const SNIP_N = 50;   // カードの答弁の行に出す、当たった所の前後の字数（snippet と hitLines で同じものを使う）
+const HIT_FIELDS = [["question", "質問"], ["question_full", "質問のくわしい要約"], ["answer", "答弁"], ["answer_full", "答弁のくわしい要約"], ["promises", "予定・約束"]];
+function hitLines(tp, q) {
+  const groups = q ? searchGroups(q) : [];
+  if (!groups.length) return "";
+  // カードの答弁の行に出ている範囲（snippet と同じ：最初に当たった所の前後 SNIP_N 字、なければ頭の SNIP_N*2 字）
+  const a = tp.answer || "", r = findRanges(a, searchTerms(q))[0];
+  const win = { answer: [r ? [Math.max(0, r[0] - SNIP_N), r[1] + SNIP_N] : [0, SNIP_N * 2]] };   // 欄ごとの見えている範囲
+  const fieldText = (k) => k === "promises" ? (Array.isArray(tp.promises) ? tp.promises.join("　") : "") : String(tp[k] || "");
+  // もう見えているか：見出しに当たるか、欄の見えている範囲の中に当たりがあるか（文全体で探すので、名前の中の当たりは数えない）
+  const visible = (g) => {
+    const terms = Object.assign([...g], { skip: groups.skip });
+    return findRanges(tp.title || "", terms).length > 0 ||
+      Object.entries(win).some(([k, ws]) => findRanges(fieldText(k), terms).some(([x, y]) => ws.some(([s, e]) => x >= s && y <= e)));
+  };
+  const out = [];
+  for (const g of groups) {
+    if (out.length >= 2 || visible(g)) continue;
+    for (const [k, label] of HIT_FIELDS) {
+      const text = fieldText(k);
+      const f = fold(text), seen = win[k] || [];
+      let at = -1;
+      for (const t of g) for (let i = findT(f, t, 0, groups.skip); i >= 0; i = findT(f, t, i + 1, groups.skip)) {
+        if (seen.some(([s, e]) => i >= s && i + t.length <= e)) continue;   // もう見えている所は飛ばす
+        if (at < 0 || i < at) at = i;
+        break;
+      }
+      if (at < 0) continue;
+      const s = Math.max(0, at - 30), e = Math.min(text.length, at + 50);
+      (win[k] = seen).push([s, e]);
+      out.push(`<div class="hit-line">当たった所（${label}）：${s > 0 ? "…" : ""}${hl(text, q, s, e)}${e < text.length ? "…" : ""}</div>`);
+      break;
+    }
+  }
+  return out.join("");
 }
 // 討論（採決の前に議員が賛成・反対の理由を述べるもの。市の答弁なし）の札（2026-12-11）
 const TOURON_TAG = `<span class="tag touron">討論</span>市の答弁なし`;
@@ -593,7 +804,7 @@ function speechHTML(i, opts = {}) {
   const body = (s) => (opts.mk ? mkSents(s, opts.mk) : opts.q ? hl(s, opts.q) : opts.kw ? hlRe(s, opts.kw) : escT(s));
   // 長い発言（本会議の代表質問など）は、頭だけ出して「全部読む」で開く
   const inner = text.length > LONG && !opts.whole
-    ? `<span class="pv">${body(text.slice(0, 220))}…</span><details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
+    ? `<span class="pv">${opts.q && !opts.mk ? hl(text, opts.q, 0, 220) : body(text.slice(0, 220))}…</span><details><summary>全部読む（${text.length.toLocaleString()}字）</summary>${body(text)}</details>`
     : body(text);
   // 答弁（◎）には★を付けられる（要約のない年・局でも、発言1つを保存できるように）
   const fk = opts.fav && i[1] === "◎" ? `${opts.fav}~${i[0]}` : "";
@@ -1084,7 +1295,7 @@ function home() {
     ${guideBoxHTML()}
     ${myHomeHTML()}
     <a class="more-l" href="#/toben">局ごとの答弁を見る ›</a>
-    ${COMMON.rank ? `<a class="more-l" href="#/rank">答弁ランキング ›</a>` : ""}
+    ${COMMON.rank ? `<a class="more-l" href="#/rank">答弁数ランキング ›</a>` : ""}
     <div class="home-tiles">
       <a href="#/guide"><span class="ic">?</span>使い方</a>
       <a href="${IKEN_FORM}" target="_blank" rel="noopener"><span class="ic">✎</span>ご意見<br>ご要望</a>
@@ -2102,12 +2313,18 @@ function kyoku(name, q) {
     }, 25));
   }
 }
-/* ---------- 答弁ランキング（2026-12-17 本人と決めた。見本 site/mihon/ranking.html の案C・memo/tsugi.md）----------
+/* ---------- 答弁数ランキング（2026-12-17 本人と決めた。2026-12-18 名前を「答弁数ランキング」に（本人の希望）。見本 site/mihon/ranking.html の案C・memo/tsugi.md）----------
  * 年度ごと・局ごとに、だれ（役職）の答弁が多いか。名前は出さず役職だけ。市長・副市長、説明・報告は数えない。
  * 速報も数えるので、速報がそろうまでは道路交通局だけ（RANK_KYOKU）。集計は build_site_data.py の add_rank（COMMON.rank）
- * 入口はホームの「答弁ランキング ›」と、局の画面のいちばん上。役職を押すと、その場で質問した議員の上位5人が開く（1つずつ）
+ * 入口はホームの「答弁数ランキング ›」と、局の画面のいちばん上。役職を押すと、その場で質問した議員の上位5人が開く（1つずつ）
  */
 const RANK_KYOKU = ["道路交通局"];   // 速報が全部の局にそろったら、全部の局を足す
+// 棒を会議の種類で色分けする（2026-12-18 本人が見本 site/mihon/rank-iro.html の案A）。順と色は build_site_data.py の RANK_KINDS・議会カレンダー（.ck-*）と同じ
+const RANK_KINDS = [["本会議", "h", "本会議（定例会・臨時会）"], ["予算・決算", "y", "予算・決算特別委員会"], ["常任委員会", "j", "常任委員会"], ["特別委員会", "t", "特別委員会"], ["議会運営委員会", "g", "議会運営委員会"]];
+function rankBar(r, max) {
+  if (!r[5]) return `<i class="${roleRank(r[0]) <= 1 ? "k" : ""}" style="width:${(r[1] / max) * 100}%"></i>`;   // 種類ごとの数がない古いデータ
+  return RANK_KINDS.map(([, c], n) => (r[5][n] ? `<i class="rkc-${c}" style="width:${(r[5][n] / max) * 100}%"></i>` : "")).join("");
+}
 const fyLabel = (fy) => `令和${fy - 2018}年度`;
 function rankFYs(k) { return Object.keys(COMMON.rank || {}).map(Number).filter((fy) => COMMON.rank[fy][k]).sort((a, b) => a - b); }
 function rankEntryHTML(k) {
@@ -2115,7 +2332,7 @@ function rankEntryHTML(k) {
   const fys = rankFYs(k);
   if (!fys.length) return "";
   const fy = fys[fys.length - 1], top = COMMON.rank[fy][k].r[0];
-  return `<div class="fgrp"><a class="fli fc3" href="#/rank?k=${enc(k)}"><span class="fi">▥</span><span class="tx"><span class="nm">この局の答弁ランキング</span>
+  return `<div class="fgrp"><a class="fli fc3" href="#/rank?k=${enc(k)}"><span class="fi">▥</span><span class="tx"><span class="nm">この局の答弁数ランキング</span>
     <span class="last">${fyLabel(fy)} 1位：${esc(top ? top[0] : "")}</span></span><span class="chev">›</span></a></div>`;
 }
 function rank(q) {
@@ -2130,15 +2347,16 @@ function rank(q) {
   const max = rows.length ? rows[0][1] : 1;
   const [ly, lm] = v.last.split("-").map(Number);
   const upto = fy === fys[fys.length - 1] && !(ly === fy + 1 && lm >= 3) ? `${lm}月まで` : "";
-  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>答弁ランキング</h1>
+  view.innerHTML = `<a class="back" href="#/">‹ ホーム</a><h1>答弁数ランキング</h1>
     <div class="chips">${fys.map((f) => `<a class="chip ${f === fy ? "on" : ""}" href="${link(f, ka)}">${fyLabel(f)}</a>`).join("")}</div>
     <div class="chips">${RANK_KYOKU.map((x) => `<a class="chip ${x === k ? "on" : ""}" href="#/rank?k=${enc(x)}&fy=${fy}${ka ? "&ka=1" : ""}">${esc(x)}</a>`).join("")}<span class="chip off">全部の局（準備中）</span></div>
     <p class="rk-note">速報（録画の文字起こし）も数えています。速報がそろったら全部の局に広げます。</p>
     <div class="rk-seg"><a class="${ka ? "" : "on"}" href="${link(fy, false)}">全員</a><a class="${ka ? "on" : ""}" href="${link(fy, true)}">課長だけ</a></div>
     ${upto ? `<p class="muted">${fyLabel(fy)}は${upto}の分です。</p>` : ""}
+    ${rows.some((r) => r[5]) ? `<div class="rk-lg">${RANK_KINDS.filter((x, n) => n < 4 || rows.some((r) => r[5] && r[5][n])).map(([, c, nm]) => `<span><i class="rkc-${c}"></i>${nm}</span>`).join("")}</div>` : ""}
     <div class="fgrp rk-list">${rows.map((r, n) => `<div class="rk" data-n="${n}">
       <button type="button" class="rk-row"><span class="no">${n + 1}</span><span class="ro">${esc(r[0])}</span><span class="n">${r[1]}<small>回</small></span></button>
-      <div class="gb"><i class="${roleRank(r[0]) <= 1 ? "k" : ""}" style="width:${(r[1] / max) * 100}%"></i></div>
+      <div class="gb${r[5] ? " kd" : ""}"${r[5] ? ` role="img" aria-label="${RANK_KINDS.map(([k], n) => (r[5][n] ? `${k}${r[5][n]}回` : "")).filter(Boolean).join("・")}"` : ""}>${rankBar(r, max)}</div>
       <div class="ex" hidden><div class="h">質問した議員</div>
         ${r[4].map(([g, c]) => `<div class="g"><span>${esc(g)}</span><span>${c}回</span></div>`).join("")}
         <a class="go" href="#/rank/l?k=${enc(k)}&fy=${fy}&r=${enc(r[0])}">答弁の一覧を見る ›</a></div></div>`).join("")}</div>
@@ -2177,7 +2395,7 @@ async function rankList(q) {
   }
   ans.sort((a, b) => byDateDesc({ _t: a[0] }, { _t: b[0] }));
   const n = ans.reduce((s, a) => s + a[1].length, 0);
-  view.innerHTML = `<a class="back" href="#/rank?k=${enc(k)}&fy=${fy}">‹ 答弁ランキング</a><h1>${esc(r)}</h1>
+  view.innerHTML = `<a class="back" href="#/rank?k=${enc(k)}&fy=${fy}">‹ 答弁数ランキング</a><h1>${esc(r)}</h1>
     <p class="muted">${esc(k)}・${fyLabel(fy)}・答弁${n}回</p><div id="list"></div>`;
   $("#list").append(more(ans, ([t, mine]) => {
     const m = IDX.meeting.get(t.meeting);
@@ -2470,7 +2688,7 @@ function search(q) {
         if (myK && !(i[1] === "◎" && i[4] === myK)) continue;   // 所属で絞るときは、その局の答弁だけ
         if (i.fold === undefined) i.fold = fold(i[5]);   // そろえた形を覚えておく（2回目から速く）
         if (i.who === undefined) i.who = fold(i[2] || "") + " " + fold(i[3] || "");
-        if (groups.every((g) => g.some((x) => i.fold.includes(x) || (byName && (i.who.includes(x) || t.fold.includes(x)))))) hits.push([t, i]);
+        if (groups.every((g) => g.some((x) => hasT(i.fold, x, groups.skip) || (byName && (hasT(i.who, x, groups.skip) || hasT(t.fold, x, groups.skip)))))) hits.push([t, i]);
       }
     }
     hits.sort((a, b) => sgn * byDateDesc({ _t: a[0] }, { _t: b[0] }));
@@ -2480,7 +2698,7 @@ function search(q) {
     <span class="count">${esc([g.kaiha, g.ku].filter(Boolean).join("・"))} ›</span></a>`).join("")}`;
   const al = word ? aliasesOf(word) : [];
   const ws = searchWords(word);
-  if (word) html +=`<p class="muted">${ws.length > 1 ? `「${esc(ws.join("」と「"))}」の全部を含むものを探しています（議員・答えた人の名前も含めます）。` : ""}全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.join("」「"))}」も一緒に探しています。` : ""}</p>`;
+  if (word) html +=`<p class="muted">${ws.length > 1 ? `「${esc(ws.join("」と「"))}」の全部を含むものを探しています（議員・答えた人の名前も含めます）。` : ""}全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.slice(0, 6).join("」「"))}」${al.length > 6 ? "など" : ""}も一緒に探しています。` : ""}</p>`;
   html += `<div class="chips">
     <a class="chip ${old ? "" : "on"}" href="${url({ ...keep, ...(all && { all: 1 }) })}">新しい順</a>
     <a class="chip ${old ? "on" : ""}" href="${url({ ...keep, ...(all && { all: 1 }), o: "old" })}">古い順</a></div>`;
