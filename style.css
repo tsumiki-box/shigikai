@@ -135,6 +135,10 @@ details.card.unei .card { margin: 8px 0 0; }
 .topic .tp-head .who { font-weight: bold; color: var(--navy); font-size: 14px; }
 .topic .qa { margin: 6px 0 0; font-size: 15px; }
 .topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
+/* 答えた人を行の頭に分けて、答弁の画面の吹き出しと同じ緑で出す（議員名の紺と見分ける。2026-12-18 本人「答弁者を目立つように」） */
+.topic .qa .aw { display: flex; align-items: baseline; color: var(--accent); font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 2px; }
+.topic .qa .aw b { font-weight: 400; flex: none; }   /* 答えた人が多くて折り返しても、2行目から名前の頭にそろう */
+.topic .qa .aw mark, .topic .tp-head .who mark { color: var(--ink); }
 .topic .hit-line { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .topic .hit-line mark { color: var(--ink); }
 /* 答弁書のくわしさの要約 */
@@ -635,3 +639,53 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 .rk-howbox { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; margin-top: 8px; font-size: 13px; line-height: 1.65; }
 .rk-howbox[hidden] { display: none; }
 .rk-howbox ul { margin: 0; padding-left: 1.2em; }
+
+/* 検索の絞り込み（2026-12-19 本人が見本の型2・案Aを選んだ。memo/gamen.md）：検索窓の中の右端のしるし → 下から絞り込みの画面 */
+.search .sbox { position: relative; flex: 1; min-width: 0; display: flex; }
+.search .sbox input { flex: 1; min-width: 0; }
+.search .sbox input:not(:only-child) { padding-right: 48px; }
+.search .sk-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 42px; height: 40px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--navy); cursor: pointer; touch-action: manipulation; }
+.search .sk-btn.on { background: var(--accent-soft); color: var(--accent); }
+.search .sk-btn .bd { position: absolute; top: 0; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+/* 要約の件数の行に、選んだ条件の札（押すとその条件を外す）と「すべて外す」 */
+.sk-nh { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; min-width: 0; }
+.sk-nh h2 { margin: 0; flex: none; }
+.sk-cds { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.sk-cds::-webkit-scrollbar { display: none; }
+.sk-cds button, .sk-pk button { flex: none; display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--accent-soft); color: #1b3d35; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.sk-cds button::after, .sk-pk button::after { content: "×"; margin-left: 5px; font-size: 12px; color: var(--accent); }
+.sk-cl { flex: none; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+/* 下から出る絞り込みの画面（用語の説明と同じ出方・閉じ方） */
+.sheet.sk .yg-sheet { height: 82vh; height: 82dvh; max-height: none; touch-action: manipulation; }
+.sk-hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 2px 8px 6px; border-bottom: 1px solid var(--line); }
+.sk-hd b { font-size: 16px; }
+.sk-hd button { background: none; border: 0; font: inherit; font-size: 14px; color: var(--accent); cursor: pointer; min-height: 40px; }
+.sk-hd .sk-l { justify-self: start; padding: 0 8px; }
+.sk-hd .sk-x { justify-self: end; width: 44px; font-size: 24px; color: var(--muted); }
+.sheet.sk .yg-body { flex: 1; padding: 0 0 8px; }
+.sk-row { display: flex; align-items: center; width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: #fff; font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+.sk-row .v { margin-left: auto; color: var(--accent); font-size: 13px; }
+.sk-row .gt { margin-left: 8px; color: #b3bcc3; }
+.sk-pk { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; border-bottom: 1px solid var(--line); }
+.sk-row:has(+ .sk-pk) { border-bottom: 0; }
+.sk-grp { padding: 12px 16px 4px; font-size: 13px; color: var(--muted); }
+.sk-chs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 12px; border-bottom: 1px solid var(--line); }
+.sk-chs button { padding: 8px 12px; border: 1px solid #c9d0d5; border-radius: 999px; background: #fff; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.sk-chs button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.sk-chs button.z { color: #b3bcc3; border-color: var(--line); }
+.sk-sr { padding: 8px 14px; position: sticky; top: 0; z-index: 2; background: #fff; }
+.sk-sr input { width: 100%; height: 40px; line-height: 1.4; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; background: #f6f7f8; }
+.sk-it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid #eef0f2; background: #fff; font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+.sk-it .nm { min-width: 0; }
+.sk-it .c { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.sk-it .bx { width: 20px; height: 20px; flex: none; border: 1.5px solid #b3bcc3; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; }
+.sk-it .bx.on { background: var(--accent); border-color: var(--accent); }
+.sk-none { padding: 8px 16px; }
+.sk-ft { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sk-ft button { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.sk-ft button:disabled { background: #b9c2c8; }
+/* 答弁者の一覧の局の見出し（2026-12-19 本人が件数順を選んだ） */
+.sk-kg { position: sticky; top: 56px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 16px 5px; background: #f3f5f6; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--navy); }
+.sk-kg .n { font-weight: 400; color: var(--muted); font-size: 12px; }

@@ -19,7 +19,7 @@
   }
 })();
 
-const SUMMARY_KYOKU = ["市長・副市長", "道路交通局", "都市整備局", "財政局", "危機管理室", "企画総務局", "経済観光局"]; // 局の要約が済むたびに足す（2026-12-14 財政局・危機管理室・企画総務局、12-15 経済観光局）
+const SUMMARY_KYOKU = ["市長・副市長", "道路交通局", "都市整備局", "財政局", "危機管理室", "企画総務局", "経済観光局", "市民局", "環境局", "下水道局", "水道局", "消防局"]; // 局の要約が済むたびに足す（2026-12-14 財政局・危機管理室・企画総務局、12-15 経済観光局、12-18 市民局、12-19 環境局・下水道局・水道局・消防局）
 const STANCES = ["実施する", "進める", "検討する", "注視する", "困難", "説明", "答えを控える"];
 const KEY_STORE = "gikai-note-key";
 const YEAR_STORE = "gikai-note-year";
@@ -286,6 +286,13 @@ function buildIndex(data) {
   IDX.topics = [];
   IDX.byAsker = new Map();
   IDX.kyoku = new Map();   // 局 → {roles: Map(役職→回数), threads:Set, answers:回数}
+  // 全文の答弁の役職（全角・半角をそろえた形）。要約の答えた人の書き方を、これに合わせる（絞り込みで全文とつなぐため）
+  const roleSet = new Set(data.threads.flatMap((t) => t.items.filter((i) => i[1] === "◎").map((i) => nfkc(i[3]))));
+  // 役職 → その年にいちばん多く答えた局（要約の答えた人の局が、同じやりとりの全文で分からないときに使う）
+  const roleTop = new Map();
+  { const c = new Map();
+    for (const t of data.threads) for (const i of t.items) if (i[1] === "◎" && skKyoku(i[4])) { const r = nfkc(i[3]), k = r + "|" + i[4]; c.set(k, (c.get(k) || 0) + 1); }
+    for (const [k, n] of [...c].sort((a, b) => b[1] - a[1])) { const [r, ky] = k.split("|"); if (!roleTop.has(r)) roleTop.set(r, ky); } }
   for (const t of data.threads) {
     if (t.asker) {
       if (!IDX.byAsker.has(t.asker)) IDX.byAsker.set(t.asker, []);
@@ -301,6 +308,11 @@ function buildIndex(data) {
     }
     t.topics.forEach((tp, n) => {
       tp._t = t; tp._n = n;
+      // 要約の答えた人に名字がついているもの（例「門出（路線バス・生活交通担当課長）」、令和4・6・8年の要約に12種）は役職にまとめる（2026-12-19 本人了承）
+      // あわせて、全角・半角をそろえ、全文の役職にない「企画総務局政策企画課長」のような局名つきは、全文にある「政策企画課長」にする（4種）
+      if (tp.answerer) tp.answerer = tp.answerer.split("、").map(awNorm(roleSet)).join("、");
+      // 絞り込みで局ごとに分けるための「局|役職」（同じやりとりの全文で答えた局、なければその年にいちばん多い局。2026-12-19）
+      tp._rk = tp.answerer ? tp.answerer.split("、").map((r) => skKey(t.items.find((i) => i[1] === "◎" && nfkc(i[3]) === r && skKyoku(i[4]))?.[4] || roleTop.get(r) || "", r)) : [];
       tp._kyokuAll = [...new Set((tp.refs || []).map((r) => seqKyoku.get(r)).filter(Boolean))];
       tp._kyoku = tp._kyokuAll.filter((k) => SUMMARY_KYOKU.includes(k));
       tp._stances = (tp.stance || "").split("／").map((s) => s.trim());
@@ -714,10 +726,13 @@ function topicCard(tp, opts = {}) {
   const t = tp._t, m = IDX.meeting.get(t.meeting);
   const promises = (tp.promises || []).length
     ? `<div class="promise">${tp.promises.map(esc).join("<br>")}</div>` : "";
+  // 2語以上で探したときは名前も探す対象なので（2678行あたり）、議員名・答えた人にも黄色を出す。1語のときは名前では当たらないので出さない
+  const nm = opts.q && searchGroups(opts.q).length > 1 ? (s) => hl(s, opts.q) : esc;
+  const aw = tp.answerer ? `<div class="aw"><b>答弁</b><span>${nm(tp.answerer)}</span></div>` : "";
   return `<a class="card topic" href="#/t/${t.id}/${tp._n}">
-    <div class="tp-head"><span class="fuda">${date(m)}・${esc(m.label)}</span>${opts.noAsker ? "" : `<span class="who">${esc(askerLabel(t))}</span>`}</div>
+    <div class="tp-head"><span class="fuda">${date(m)}・${esc(m.label)}</span>${opts.noAsker ? "" : `<span class="who">${nm(askerLabel(t))}</span>`}</div>
     <div class="row"><span class="ttl">${hl(tp.title, opts.q)}</span>${stanceBadges(tp.stance)}</div>
-    <div class="qa"><b>答弁</b>${esc(tp.answerer)}：${opts.full ? hl(tp.answer, opts.q) : snippet(tp.answer, opts.q || "", SNIP_N)}</div>
+    <div class="qa">${aw}${opts.full ? hl(tp.answer, opts.q) : snippet(tp.answer, opts.q || "", SNIP_N)}</div>
     ${opts.full ? promises : hitLines(tp, opts.q)}
   </a>`;
 }
@@ -861,6 +876,8 @@ let lastScrollKey = "";
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 async function route() {
   const seq = ++routeSeq;
+  const sk = $("#sk");   // 絞り込みの画面を開いたまま別の画面へ移ったら（スマホの戻るなど）、選びかけは当てずに閉じる
+  if (sk && !sk.hidden) { SK.T = null; sk.classList.remove("open"); sk.hidden = true; }
   if (lastScrollKey) SCROLL.set(lastScrollKey, window.scrollY);
   lastScrollKey = "";
   const { path, q } = params();
@@ -1467,7 +1484,7 @@ function guide(q) {
 
     ${h(2)}
     <p>答弁の要点を短くまとめた「答弁の要約（AI）」は、すべての答弁にあるわけではありません。</p>
-    <ul><li><b>作ったもの</b>：市長・副市長、道路交通局、都市整備局、財政局、危機管理室、企画総務局、経済観光局の答弁（令和4〜8年）</li>
+    <ul><li><b>作ったもの</b>：市長・副市長、道路交通局、都市整備局、財政局、危機管理室、企画総務局、経済観光局、市民局、環境局、下水道局、水道局、消防局の答弁（令和4〜8年）</li>
       <li><b>ほかの局</b>：順に作っています</li>
       <li>道路交通局・都市整備局の説明・報告の一部にも要約があります</li>
       <li>要約がない答弁も、<b>全文と検索</b>では見られます。会議の一覧では「要約あり」「全文のみ」の札で分かります</li></ul>
@@ -2281,7 +2298,8 @@ function kyoku(name, q) {
   const roles = [...k.roles].sort((a, b) => roleRank(a[0]) - roleRank(b[0]) || b[1] - a[1]);
   const link = (r, s) => `#/k/${enc(name)}?role=${enc(r)}&stance=${enc(s)}`;
   const toggle = (r) => { const n = new Set(sel); n.has(r) ? n.delete(r) : n.add(r); return [...n].join("|"); };
-  const hasRole = (answerer) => String(answerer).split("、").some((a) => sel.has(a));
+  const selN = new Set([...sel].map(nfkc));   // 要約の答えた人は全角・半角をそろえてあるので、札の役職もそろえて比べる（2026-12-19）
+  const hasRole = (answerer) => String(answerer).split("、").some((a) => selN.has(nfkc(a)));
   let html = `<a class="back" href="#/">‹ ホーム</a><h1>${esc(name)}</h1>
     ${rankEntryHTML(name)}
     <h2>役職</h2><div class="chips"><a class="chip ${role ? "" : "on"}" href="${link("", stance)}">すべて</a>
@@ -2461,7 +2479,7 @@ let MY_MODE = "roles";   // roles＝登録した役職だけ／all＝局の全�
 function myItems(mode = MY_MODE) {
   if (!MY) return [];
   const roles = mode === "all" ? [] : MY.roles;
-  const roleOk = (r) => !roles.length || roles.some((x) => r.includes(x));
+  const roleOk = (r) => !roles.length || roles.some((x) => nfkc(r).includes(nfkc(x)));   // 全角・半角をそろえて比べる（2026-12-19）
   const out = [];
   const th = new Set(MY.themes || []);
   const tagOk = (tp) => (tp.tags || []).some((g) => th.has(g));
@@ -2653,15 +2671,20 @@ function search(q) {
   const tags = all || q.get("my") === "1" && MY?.kyoku   // 所属で絞るときは、テーマもその局の項目から数える（2026-12-17 点検の指摘）
     ? countBy(topics.filter((tp) => !(q.get("my") === "1" && MY?.kyoku) || (tp._kyokuAll || []).includes(MY.kyoku)).flatMap((tp) => tp.tags || [])) : IDX.tags;
   const old = q.get("o") === "old";   // 並び：古い順（2026-12-12。ふだんは新しい順）
+  const F = skRead(q, all);   // 絞り込み（答弁者・議員・会議・年）。2026-12-19 本人が見本の型2・案Aを選んだ（memo/gamen.md）
   // わたしの所属で絞る（2026-12-17 本人の希望・改善案3）：要約は所属の局が答えた項目、全文は所属の局の答弁だけ
   const myK = q.get("my") === "1" && MY?.kyoku ? MY.kyoku : "";
   const A = (all ? "&all=1" : "") + (old ? "&o=old" : "") + (myK ? "&my=1" : "");
-  const url = (o) => "#/search?" + new URLSearchParams(o).toString();
+  // 年・並び・所属の札を押しても、絞り込みの答弁者・議員・会議は残す（年は「全部の年」のときだけ）
+  const url = (o) => "#/search?" + new URLSearchParams([...Object.entries(o), ...["r", "g", "k"].flatMap((k) => F[k].map((v) => [k, v])),
+    ...(o.all ? F.y.map((v) => ["y", String(v)]) : [])]).toString();
   const keep = { ...(word && { q: word }), ...(tag && { tag }), ...(myK && { my: 1 }) };
   const base = { ...(word && { q: word }), ...(tag && { tag }), ...(all && { all: 1 }), ...(old && { o: "old" }) };
+  const nF = skCount(F);
   let html = `<h1>検索</h1>
     <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}';return false;">
-      <input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）"><button>検索</button></form>
+      <div class="sbox"><input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）">${word || tag
+        ? `<button type="button" class="sk-btn ${nF ? "on" : ""}" id="skBtn" aria-label="絞り込み${nF ? `（${nF}つ選択中）` : ""}">${SK_ICON}${nF ? `<span class="bd">${nF}</span>` : ""}</button>` : ""}</div><button>検索</button></form>
     ${COMMON.years.length > 1 ? `<div class="chips">
       <a class="chip ${all ? "" : "on"}" href="${url({ ...keep, ...(old && { o: "old" }) })}">${wareki(CUR)}だけ</a>
       <a class="chip ${all ? "on" : ""}" href="${url({ ...keep, all: 1, ...(old && { o: "old" }) })}">全部の年</a></div>` : ""}
@@ -2679,6 +2702,9 @@ function search(q) {
     ...(tp.promises || []), ...(byName ? [tp._t.asker || "", tp.answerer || ""] : [])], groups));
   const sgn = old ? -1 : 1;   // 古い順は並びを逆に（同じ日の中の順はそのまま）
   tps = tps.slice().sort((a, b) => sgn * byDateDesc(a, b));
+  const tps0 = tps;   // 絞り込む前（絞り込みの画面で、選べるものと件数を数える元）
+  tps = tps.filter((tp) => skTopic(tp, F));
+  SK.base = tps0; SK.all = all; SK.F = F; SK.url = (f) => skUrl(q, f); SK.hits = []; SK.dup = null;
 
   const hits = [];
   if (word) {
@@ -2693,6 +2719,8 @@ function search(q) {
     }
     hits.sort((a, b) => sgn * byDateDesc({ _t: a[0] }, { _t: b[0] }));
   }
+  SK.hits = hits; SK.dup = null;
+  const hitsF = hits.filter(([t, i]) => skHit(t, i, F));
   const mh = word ? [...new Map(searchWords(word).flatMap(memberHits).map((g) => [g.name, g])).values()].slice(0, 5) : [];
   if (mh.length) html += `<h2>議員</h2>${mh.map((g) => `<a class="card row" href="#/g/${enc(g.name)}"><span class="ttl">${esc(g.name)} 議員の画面へ</span>
     <span class="count">${esc([g.kaiha, g.ku].filter(Boolean).join("・"))} ›</span></a>`).join("")}`;
@@ -2702,17 +2730,246 @@ function search(q) {
   html += `<div class="chips">
     <a class="chip ${old ? "" : "on"}" href="${url({ ...keep, ...(all && { all: 1 }) })}">新しい順</a>
     <a class="chip ${old ? "on" : ""}" href="${url({ ...keep, ...(all && { all: 1 }), o: "old" })}">古い順</a></div>`;
-  html += `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
-  if (word) html += `<h2>全文の発言（${hits.length}）</h2><div id="r2"></div>`;
+  const tagsF = skTags(F);
+  html += tagsF.length
+    ? `<div class="sk-nh"><h2>要約 ${tps.length}件</h2><div class="sk-cds">${tagsF.map(([f, v], n) => `<button type="button" data-n="${n}" aria-label="${esc(skLabel(f, v))}を外す">${esc(skLabel(f, v))}</button>`).join("")}</div><button type="button" class="sk-cl" id="skClr">すべて外す</button></div><div id="r1"></div>`
+    : `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
+  if (word) html += `<h2>全文の発言（${hitsF.length}）</h2><div id="r2"></div>`;
   view.innerHTML = html;
+  const sb = $("#skBtn");
+  if (sb) sb.onclick = openSk;
+  view.querySelectorAll(".sk-cds button").forEach((b) => b.onclick = () => {   // 札を押すと、その条件を外す
+    const [f, v] = tagsF[+b.dataset.n]; location.hash = skUrl(q, { ...F, [f]: F[f].filter((x) => x !== v) });
+  });
+  const clr = $("#skClr");
+  if (clr) clr.onclick = () => { location.hash = skUrl(q, skEmpty()); };
   $("#r1").append(more(tps, (tp) => topicCard(tp, { q: word }), 20, "m1"));
-  if (word) $("#r2").append(more(hits, ([t, i]) => {
+  if (word) $("#r2").append(more(hitsF, ([t, i]) => {
     const m = IDX.meeting.get(t.meeting);
     const who = i[1] === "◆" ? `${i[2]} 議員` : i[3];
     // 押したら当たった発言へ飛んで、探した言葉に黄色（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）
     return `<a class="card" href="#/t/${t.id}?s=${i[0]}&q=${enc(word)}"><div class="meta">${date(m)}・${esc(m.label)}</div>
       <div class="ttl">${esc(who)}</div><div>${snippet(i[5], word)}</div></a>`;
   }, 20, "m2"));
+}
+
+/* ---------- 検索の絞り込み（2026-12-19 本人が見本の型2・案Aを選んだ。memo/gamen.md） ----------
+ * 検索窓の中の右端のしるしを押すと、下から絞り込みの画面が出る。答弁者・議員（何人でも）・会議・年で絞る。
+ * 同じ種類の中は「どれかに当たる」、種類どうしは「かつ」。条件は画面のアドレス（r・g・k・y）に残す（戻る・保存で消えないように）。
+ * 件数は要約のある答弁の論点の数。全文の発言にも同じ条件を効かせる（答弁者＝その役職の答弁、議員＝その議員が質問したやりとり）。
+ * 画面を閉じても（×・外側・下へ払う）選んだものは残す。「○件を表示」でも同じ。
+ */
+function nfkc(s) { return String(s ?? "").normalize("NFKC"); }
+// 要約の答えた人の書き方をそろえる（読み込むとき）。roleSet＝その年の全文の答弁の役職
+function awNorm(roleSet) {
+  return (a) => {
+    const m = a.match(/^([^（）、]{1,4})（(.+)）$/);
+    if (m && !/[長監官者局部課室]$/.test(m[1])) a = m[2];   // 名字つき（4文字以内の名字＋括弧の役職）。頭が役職らしいもの（「教育長（職務代理者）」など）は外さない
+    a = nfkc(a);
+    if (!roleSet.has(a)) { const k = a.match(/^[^、]+?局(.+)$/); if (k && roleSet.has(k[1])) a = k[1]; }
+    return a;
+  };
+}
+const SK = { base: [], hits: [], all: false, F: null, url: null, T: null, view: "main" };
+const SK_KEYS = ["r", "g", "k", "y"];
+const SK_NAME = { r: "答弁者", g: "議員", k: "会議", y: "年" };
+const SK_KINDS = ["本会議", "常任委員会", "特別委員会", "予算・決算", "議会運営委員会"];
+const SK_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>`;
+const skEmpty = () => ({ r: [], g: [], k: [], y: [] });
+const skSame = (a, b) => JSON.stringify(SK_KEYS.map((k) => [...a[k]].sort())) === JSON.stringify(SK_KEYS.map((k) => [...b[k]].sort()));
+const skCount = (F) => SK_KEYS.reduce((n, k) => n + F[k].length, 0);
+function skRead(q, all) {
+  const F = { r: q.getAll("r"), g: q.getAll("g"), k: q.getAll("k"), y: all ? q.getAll("y").map(Number).filter(Boolean) : [] };
+  for (const k of SK_KEYS) F[k] = [...new Set(F[k])];
+  return F;
+}
+// 今の検索の条件（言葉・テーマ・年・並び・所属）はそのままで、絞り込みだけ差し替えたアドレス
+function skUrl(q, F) {
+  const u = new URLSearchParams();
+  for (const [k, v] of q) if (!SK_KEYS.includes(k)) u.append(k, v);
+  for (const k of SK_KEYS) for (const v of F[k]) u.append(k, String(v));
+  return "#/search?" + u.toString();
+}
+// 札の文字。答弁者は役職の名前だけ。同じ名前の役職がほかの局にもあるときは「施設課長（教育委員会）」
+const skLabel = (f, v) => f === "y" ? wareki(+v) : f === "g" ? `${v} 議員` : f === "r" ? skRoleLabel(v) : String(v);
+function skRoleLabel(key) {
+  const r = skRole(key), k = skRk(key);
+  if (!k) return r;
+  if (!SK.dup) {   // 役職 → 答えた局の集合（検索1回ごとに1度だけ作る）
+    SK.dup = new Map();
+    const add = (role, ky) => { if (!SK.dup.has(role)) SK.dup.set(role, new Set()); SK.dup.get(role).add(ky); };
+    for (const tp of SK.base) for (const x of tp._rk || []) add(skRole(x), skRk(x));
+    for (const [t, i] of SK.hits) if (i[1] === "◎") add(nfkc(i[3]), skKyoku(i[4]));
+  }
+  return (SK.dup.get(r)?.size || 0) > 1 ? `${r}（${k}）` : r;
+}
+// 職位の段（並べる順）：0 市長・副市長／1 局長級（局名＋長・次長、○○担当局長、参与、教育長など）／2 部長級／3 課長級
+const SK_TOP = ["教育長", "教育次長", "危機管理室長", "代表監査委員", "会計管理者"];
+const SK_JIMU = ["議会事務局", "行政委員会", "監査", "農業委員会"];   // 事務局長・事務局次長がいちばん上の局
+function skRank(key) {
+  const r = skRole(key).split(/\[兼\]/)[0], k = skRk(key);   // 「水道局次長[兼]技術部長」は前の役職で決める
+  if (SK_JIMU.includes(k) && /事務局長$/.test(r)) return [1, 0];
+  if (SK_JIMU.includes(k) && /^(.*事務局)?次長$/.test(r)) return [1, 2];
+  if (/^副?市長$/.test(r)) return [0, 0];
+  if (r === k + "長" || SK_TOP.includes(r)) return [1, /次長$/.test(r) ? 2 : 0];
+  if (/担当局長$/.test(r)) return [1, 1];
+  if (r === k + "次長") return [1, 2];
+  if (/参与$/.test(r)) return [1, 3];
+  if (/(部長|医務監)$/.test(r)) return [2, 0];
+  return [3, 0];
+}
+const SK_OTHER = "そのほか";
+const skGroupOf = (key) => !skRk(key) || /請願者|^議員$|講師|主査/.test(skRole(key)) ? SK_OTHER : skRk(key);
+const skTags = (F) => [...F.k.map((v) => ["k", v]), ...F.y.map((v) => ["y", v]), ...F.g.map((v) => ["g", v]), ...F.r.map((v) => ["r", v])];
+const skMeet = (t) => IDX.meeting.get(t.meeting) || {};
+// 答弁者は「局|役職」で選ぶ（同じ名前の役職がほかの局にもあるため）。局の分からないものは「|役職」
+function skKyoku(k) { return k && !["不明", "その他", "（前後から判断）"].includes(k) ? k : ""; }
+function skKey(kyoku, role) { return skKyoku(kyoku) + "|" + nfkc(role); }
+const skRole = (key) => key.slice(key.indexOf("|") + 1);
+const skRk = (key) => key.slice(0, Math.max(0, key.indexOf("|")));
+const skHas = (F, key) => F.r.includes(key) || F.r.includes(skRole(key));   // 「|」のない古い形（役職だけ）は、どの局の同じ役職にも当てる
+function skTopic(tp, F, skip) {
+  const t = tp._t, m = skMeet(t);
+  if (skip !== "r" && F.r.length && !(tp._rk || []).some((k) => skHas(F, k))) return false;
+  if (skip !== "g" && F.g.length && !F.g.includes(t.asker)) return false;
+  if (skip !== "k" && F.k.length && !F.k.includes(m.kind)) return false;
+  if (skip !== "y" && F.y.length && !F.y.includes(m.year)) return false;
+  return true;
+}
+function skHit(t, i, F, skip) {
+  const m = skMeet(t);
+  if (skip !== "r" && F.r.length && !(i[1] === "◎" && skHas(F, skKey(i[4], i[3])))) return false;
+  if (skip !== "g" && F.g.length && !F.g.includes(t.asker)) return false;
+  if (skip !== "k" && F.k.length && !F.k.includes(m.kind)) return false;
+  if (skip !== "y" && F.y.length && !F.y.includes(m.year)) return false;
+  return true;
+}
+// その種類の選択肢と件数（ほかの条件を効かせたまま数える）。選んでいるものは0件でも出す（外せるように）
+// 返すのは [値, 要約の件数, 全文の件数]。要約のない局の答弁者（全文だけ）も選べるように、全文の発言からも数える
+function skOptions(F, f) {
+  const c = new Map(), add = (k, j) => { if (!k) return; const x = c.get(k) || [0, 0]; x[j]++; c.set(k, x); };
+  for (const tp of SK.base) {
+    if (!skTopic(tp, F, f)) continue;
+    const m = skMeet(tp._t);
+    const ks = f === "r" ? (tp._rk || []) : f === "g" ? [tp._t.asker] : f === "k" ? [m.kind] : [m.year];
+    for (const k of new Set(ks)) add(k, 0);
+  }
+  for (const [t, i] of SK.hits) {
+    if (f === "r" && i[1] !== "◎") continue;
+    if (!skHit(t, i, F, f)) continue;
+    const m = skMeet(t);
+    add(f === "r" ? skKey(i[4], i[3]) : f === "g" ? t.asker : f === "k" ? m.kind : m.year, 1);
+  }
+  for (const v of F[f]) if (!c.has(v)) c.set(v, [0, 0]);
+  const out = [...c].map(([v, [n, z]]) => [v, n, z]);
+  if (f === "k") return out.sort((a, b) => (SK_KINDS.indexOf(a[0]) + 99) % 99 - (SK_KINDS.indexOf(b[0]) + 99) % 99);
+  if (f === "y") return out.sort((a, b) => b[0] - a[0]);
+  return out.sort((a, b) => b[1] - a[1] || b[2] - a[2] || String(a[0]).localeCompare(String(b[0]), "ja"));
+}
+const skTotal = (F) => [SK.base.filter((tp) => skTopic(tp, F)).length, SK.hits.filter(([t, i]) => skHit(t, i, F)).length];
+const skN = (n, z) => n ? `${n}件` : z ? `全文 ${z}件` : "0件";   // 要約がなく全文だけあるときは、全文の数を出す
+// 答弁者を局ごとにまとめる。局の件数は、その局のだれかが答えた論点の数（全文は発言の数）
+function skGroups(T, opts) {
+  const g = new Map();
+  for (const o of opts) {
+    const name = skGroupOf(o[0]);
+    if (!g.has(name)) g.set(name, { name, items: [], n: 0, z: 0 });
+    g.get(name).items.push(o); g.get(name).z += o[2];
+  }
+  for (const tp of SK.base) {
+    if (!skTopic(tp, T, "r")) continue;
+    for (const name of new Set((tp._rk || []).map(skGroupOf))) if (g.has(name)) g.get(name).n++;
+  }
+  for (const x of g.values()) x.items.sort((a, b) => { const p = skRank(a[0]), q = skRank(b[0]); return p[0] - q[0] || p[1] - q[1] || b[1] - a[1] || b[2] - a[2]; });
+  const pin = (k) => k === "市長・副市長" ? 0 : k === MY?.kyoku ? 1 : k === SK_OTHER ? 3 : 2;
+  return [...g.values()].sort((a, b) => pin(a.name) - pin(b.name) || b.n - a.n || b.z - a.z || a.name.localeCompare(b.name, "ja"));
+}
+function ensureSk() {
+  if ($("#sk")) return $("#sk");
+  const box = document.createElement("div");
+  box.id = "sk"; box.className = "sheet sk";
+  box.hidden = true;
+  box.innerHTML = `<div class="yg-back"></div><section class="yg-sheet" role="dialog" aria-modal="true" aria-labelledby="skTitle">
+    <div class="sk-hd"><button type="button" class="sk-l" id="skL"></button><b id="skTitle">絞り込み</b><button type="button" class="sk-x" id="skX" aria-label="閉じる">×</button></div>
+    <div class="yg-body"></div><div class="sk-ft"><button type="button" id="skAp"></button></div></section>`;
+  document.body.append(box);
+  box.querySelector(".yg-back").onclick = closeSk;
+  $("#skX").onclick = closeSk;
+  $("#skAp").onclick = closeSk;
+  sheetSwipe(box, closeSk);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSk(); });
+  return box;
+}
+function openSk() {
+  const box = ensureSk();
+  SK.T = JSON.parse(JSON.stringify(SK.F)); SK.view = "main";
+  renderSk();
+  box.hidden = false;
+  box.querySelector(".yg-body").scrollTop = 0;
+  requestAnimationFrame(() => box.classList.add("open"));
+}
+// 閉じるとき（×・外側・下へ払う・○件を表示）、選んだものを当てる
+function closeSk() {
+  const box = $("#sk");
+  if (!box || box.hidden) return;
+  box.classList.remove("open");
+  setTimeout(() => { box.hidden = true; }, 200);
+  const T = SK.T; SK.T = null;
+  if (T && SK.url && !skSame(T, SK.F)) location.hash = SK.url(T);
+}
+function skFoot() {
+  const [n, z] = skTotal(SK.T), ap = $("#skAp");
+  ap.disabled = !n && !z; ap.textContent = n ? `${n}件を表示` : z ? `全文 ${z}件を表示` : "0件";
+  const l = $("#skL");
+  l.style.visibility = SK.view === "main" && !skCount(SK.T) ? "hidden" : "";
+}
+function renderSk() {
+  const T = SK.T, body = $("#sk .yg-body"), l = $("#skL");
+  if (SK.view === "main") {
+    $("#skTitle").textContent = "絞り込み";
+    l.textContent = "すべて外す";
+    l.onclick = () => { SK.T = skEmpty(); renderSk(); };
+    const pick = (f) => `<button type="button" class="sk-row" data-f="${f}">${SK_NAME[f]}<span class="v">${T[f].length ? `${T[f].length}${f === "g" ? "人" : "つ"}選択中` : "指定なし"}</span><span class="gt">›</span></button>
+      ${T[f].length ? `<div class="sk-pk">${T[f].map((v) => `<button type="button" data-f="${f}" data-v="${esc(v)}" aria-label="${esc(skLabel(f, v))}を外す">${esc(skLabel(f, v))}</button>`).join("")}</div>` : ""}`;
+    const chips = (f) => `<div class="sk-grp">${SK_NAME[f]}</div><div class="sk-chs">${skOptions(T, f).map(([v, n, z]) => {
+      const ok = n || z || T[f].includes(v);
+      return `<button type="button" class="${T[f].includes(v) ? "on" : ""} ${ok ? "" : "z"}" data-f="${f}" data-v="${esc(v)}" ${ok ? "" : "disabled"}>${esc(skLabel(f, v))}</button>`;
+    }).join("")}</div>`;
+    body.innerHTML = pick("r") + pick("g") + chips("k") + (SK.all ? chips("y") : "");
+    body.querySelectorAll(".sk-row").forEach((b) => b.onclick = () => { SK.view = b.dataset.f; renderSk(); body.scrollTop = 0; });
+    body.querySelectorAll(".sk-pk button").forEach((b) => b.onclick = () => { const f = b.dataset.f; T[f] = T[f].filter((x) => x !== b.dataset.v); renderSk(); });
+    body.querySelectorAll(".sk-chs button").forEach((b) => b.onclick = () => {
+      const f = b.dataset.f, v = f === "y" ? +b.dataset.v : b.dataset.v;
+      T[f] = T[f].includes(v) ? T[f].filter((x) => x !== v) : [...T[f], v];
+      const y = body.scrollTop; renderSk(); body.scrollTop = y;   // 押しても読んでいた位置のまま
+    });
+  } else {   // 答弁者・議員の一覧（何人でも。名前を打って狭められる）
+    const f = SK.view, opts = skOptions(T, f);
+    $("#skTitle").textContent = SK_NAME[f];
+    l.textContent = "‹ 戻る";
+    l.onclick = () => { SK.view = "main"; renderSk(); };
+    body.innerHTML = `<div class="sk-sr"><input type="search" placeholder="${f === "r" ? "役職・局の名前で探す" : "議員の名前で探す"}" autocomplete="off"></div><div class="sk-ls"></div>`;
+    const inp = body.querySelector("input"), ls = body.querySelector(".sk-ls");
+    const item = ([v, n, z]) => {
+      const on = T[f].includes(v);
+      return `<button type="button" class="sk-it" data-v="${esc(v)}" aria-pressed="${on}"><span class="bx ${on ? "on" : ""}">${on ? "✓" : ""}</span><span class="nm">${esc(f === "r" ? skRole(v) : skLabel(f, v))}</span><span class="c">${skN(n, z)}</span></button>`;
+    };
+    const put = () => {
+      const w = fold(inp.value.trim());
+      if (f === "r") {   // 答弁者は局ごと（2026-12-19 本人が見本で件数順を選んだ）：市長・副市長 → ★わたしの所属の局 → 件数の多い局 → そのほか。局の中は市長→局長級→部長級→課長級
+        ls.innerHTML = skGroups(T, opts).map((g) => {
+          const its = g.items.filter(([v]) => !w || fold(skRole(v)).includes(w) || fold(g.name).includes(w));
+          return its.length ? `<div class="sk-kg">${g.name === MY?.kyoku ? "★ " : ""}${esc(g.name)}<span class="n">${skN(g.n, g.z)}</span></div>` + its.map(item).join("") : "";
+        }).join("") || `<p class="muted sk-none">当てはまるものがありません。</p>`;
+      } else ls.innerHTML = opts.filter(([v]) => !w || fold(skLabel(f, v)).includes(w)).map(item).join("") || `<p class="muted sk-none">当てはまるものがありません。</p>`;
+      ls.querySelectorAll(".sk-it").forEach((b) => b.onclick = () => {
+        const v = b.dataset.v; T[f] = T[f].includes(v) ? T[f].filter((x) => x !== v) : [...T[f], v];
+        inp.blur(); put(); skFoot();   // 一覧の並びはそのまま。キーボードは閉じて、下の件数が見えるように
+      });
+    };
+    inp.oninput = put; put();
+  }
+  skFoot();
 }
 
 /* ---------- お気に入り（★）：名前を付けたフォルダに分けて保存 ----------
