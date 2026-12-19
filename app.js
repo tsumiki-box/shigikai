@@ -2706,7 +2706,7 @@ function search(q) {
   tps = tps.slice().sort((a, b) => sgn * byDateDesc(a, b));
   const tps0 = tps;   // 絞り込む前（絞り込みの画面で、選べるものと件数を数える元）
   tps = tps.filter((tp) => skTopic(tp, F));
-  SK.base = tps0; SK.all = all; SK.F = F; SK.url = (f) => skUrl(q, f); SK.hits = []; SK.dup = null;
+  SK.base = tps0; SK.all = all; SK.F = F; SK.url = (f) => skUrl(q, f); SK.hits = []; SK.dup = null; SK.fOnly = fOnly;
 
   const hits = [];
   if (word) {
@@ -2774,7 +2774,7 @@ function skFromHome(form) {
  * 検索窓の中の右端のしるしを押すと、下から絞り込みの画面が出る。答弁者・議員（何人でも）・会議・年で絞る。
  * 同じ種類の中は「どれかに当たる」、種類どうしは「かつ」。条件は画面のアドレス（r・g・k・y）に残す（戻る・保存で消えないように）。
  * 件数は要約のある答弁の論点の数。全文の発言にも同じ条件を効かせる（答弁者＝その役職の答弁、議員＝その議員が質問したやりとり）。
- * 画面を閉じても（×・外側・下へ払う）選んだものは残す。「○件を表示」でも同じ。
+ * 画面を閉じても（×・外側・下へ払う）選んだものは残す。一番下の「この条件で見る（要約○件・全文○件）」でも同じ。
  */
 function nfkc(s) { return String(s ?? "").normalize("NFKC"); }
 // 要約の答えた人の書き方をそろえる（読み込むとき）。roleSet＝その年の全文の答弁の役職
@@ -2787,7 +2787,7 @@ function awNorm(roleSet) {
     return a;
   };
 }
-const SK = { base: [], hits: [], all: false, F: null, url: null, T: null, view: "main" };
+const SK = { base: [], hits: [], all: false, F: null, url: null, T: null, view: "main", fOnly: false };
 const SK_KEYS = ["r", "g", "k", "y"];
 const SK_NAME = { r: "答弁者", g: "議員", k: "会議", y: "年" };
 const SK_KINDS = ["本会議", "常任委員会", "特別委員会", "予算・決算", "議会運営委員会"];
@@ -2925,7 +2925,7 @@ function openSk() {
   box.querySelector(".yg-body").scrollTop = 0;
   requestAnimationFrame(() => box.classList.add("open"));
 }
-// 閉じるとき（×・外側・下へ払う・○件を表示）、選んだものを当てる
+// 閉じるとき（×・外側・下へ払う・この条件で見る）、選んだものを当てる
 function closeSk() {
   const box = $("#sk");
   if (!box || box.hidden) return;
@@ -2936,7 +2936,11 @@ function closeSk() {
 }
 function skFoot() {
   const [n, z] = skTotal(SK.T), ap = $("#skAp");
-  ap.disabled = !n && !z; ap.textContent = n ? `${n}件を表示` : z ? `全文 ${z}件を表示` : "0件";
+  // どの画面でもここを押せば決まると分かる文字に。件数は結果の画面と同じく要約と全文の両方（2026-12-19 本人が見本の案1を選んだ）
+  const pick = SK.fOnly && !skCount(SK.T);   // 言葉なしで開いて、まだ何も選んでいない（結果の画面には何も出ない）
+  ap.disabled = pick || !n && !z;
+  ap.textContent = pick ? "答弁者などを選んでください" : !n && !z ? "当てはまるものがありません" : `${skCount(SK.T) ? "この条件で見る" : "すべて見る"}（${[n && `要約${n}件`, z && `全文${z}件`].filter(Boolean).join("・")}）`;
+  ap.classList.toggle("long", ap.textContent.length > 22);   // 件数が大きいときは字を少し小さく（幅360pxでも1行に）
   const l = $("#skL");
   l.style.visibility = SK.view === "main" && !skCount(SK.T) ? "hidden" : "";
 }

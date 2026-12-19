@@ -684,9 +684,11 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 .sk-it .bx.on { background: var(--accent); border-color: var(--accent); }
 .sk-none { padding: 8px 16px; }
 .sk-ft { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-.sk-ft button { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.sk-ft button { width: 100%; padding: 13px 8px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .sk-ft button:disabled { background: #b9c2c8; }
+.sk-ft button.long { font-size: 14px; }
 /* 答弁者の一覧の局の見出し（2026-12-19 本人が件数順を選んだ） */
-.sk-kg { position: sticky; top: 56px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 16px 5px; background: #f3f5f6; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--navy); }
+/* 局の見出し。押せないので、ボタンに見えない小さな灰色の字にする（2026-12-19 本人） */
+.sk-kg { position: sticky; top: 56px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 10px 16px 4px; background: #fff; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--muted); }
 .sk-kg .n { font-weight: 400; color: var(--muted); font-size: 12px; }
 .search.big .sk-btn { padding: 0; }   /* ホームの窓のしるし（2026-12-19）：.search.big button の余白を当てない */
