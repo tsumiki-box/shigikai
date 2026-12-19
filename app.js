@@ -2683,8 +2683,10 @@ function search(q) {
   const keep = { ...(word && { q: word }), ...(tag && { tag }), ...(myK && { my: 1 }) };
   const base = { ...(word && { q: word }), ...(tag && { tag }), ...(all && { all: 1 }), ...(old && { o: "old" }) };
   const nF = skCount(F);
+  // 窓で探し直しても（言葉を変えても）絞り込みは残す。外すのは札の×か「すべて外す」だけ（2026-12-19 本人が案1を選んだ）
+  const FP = nF ? "&" + new URLSearchParams([...["r", "g", "k"].flatMap((k) => F[k].map((v) => [k, v])), ...(all ? F.y.map((v) => ["y", String(v)]) : [])]).toString() : "";
   let html = `<h1>検索</h1>
-    <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}';return false;">
+    <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}${esc(FP)}';return false;">
       <div class="sbox"><input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）"><button type="button" class="sk-btn ${nF ? "on" : ""}" id="skBtn" aria-label="絞り込み${nF ? `（${nF}つ選択中）` : ""}">${SK_ICON}${nF ? `<span class="bd">${nF}</span>` : ""}</button></div><button>検索</button></form>
     ${COMMON.years.length > 1 ? `<div class="chips">
       <a class="chip ${all ? "" : "on"}" href="${url({ ...keep, ...(old && { o: "old" }) })}">${wareki(CUR)}だけ</a>
