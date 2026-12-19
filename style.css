@@ -689,3 +689,4 @@ h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-l
 /* 答弁者の一覧の局の見出し（2026-12-19 本人が件数順を選んだ） */
 .sk-kg { position: sticky; top: 56px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 16px 5px; background: #f3f5f6; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--navy); }
 .sk-kg .n { font-weight: 400; color: var(--muted); font-size: 12px; }
+.search.big .sk-btn { padding: 0; }   /* ホームの窓のしるし（2026-12-19）：.search.big button の余白を当てない */

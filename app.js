@@ -1304,7 +1304,7 @@ function home() {
   view.innerHTML = `
     ${calHomeHTML()}
     <form class="search big" onsubmit="location.hash=this.q.value.trim()?'#/search?q='+encodeURIComponent(this.q.value)+'&all=1':'#/search';return false;">
-      <input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off">
+      <div class="sbox"><input name="q" type="search" list="giinNames" placeholder="言葉・議員の名前で探す" autocomplete="off"><button type="button" class="sk-btn" aria-label="絞り込み" id="skHome">${SK_ICON}</button></div>
       <button>検索</button>
     </form>
     <datalist id="giinNames">${D.meibo.members.map((g) => `<option value="${esc(g.name)}">${esc(g.yomi || "")}</option>`).join("")}</datalist>
@@ -1320,6 +1320,8 @@ function home() {
     </div>
     ${shurokuHTML()}
     ${hasSum ? "" : `<p class="note">${wareki(CUR)}は、${IDX.topics.length ? "要約がまだ一部だけです" : "要約はまだありません"}。</p>`}`;
+  const skh = $("#skHome");   // ホームの窓のしるし（2026-12-19）
+  if (skh) skh.onclick = () => skFromHome(skh.form);
 }
 
 // 議会カレンダー（2026-12-14 本人と決めた。見本 site/mihon/calendar3.html の案1と calendar2.html の月の表）：
@@ -2683,14 +2685,14 @@ function search(q) {
   const nF = skCount(F);
   let html = `<h1>検索</h1>
     <form class="search" onsubmit="location.hash='#/search?q='+encodeURIComponent(this.q.value)+'${A}';return false;">
-      <div class="sbox"><input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）">${word || tag
-        ? `<button type="button" class="sk-btn ${nF ? "on" : ""}" id="skBtn" aria-label="絞り込み${nF ? `（${nF}つ選択中）` : ""}">${SK_ICON}${nF ? `<span class="bd">${nF}</span>` : ""}</button>` : ""}</div><button>検索</button></form>
+      <div class="sbox"><input name="q" type="search" value="${esc(word)}" placeholder="言葉で探す（スペースで区切って複数も可）"><button type="button" class="sk-btn ${nF ? "on" : ""}" id="skBtn" aria-label="絞り込み${nF ? `（${nF}つ選択中）` : ""}">${SK_ICON}${nF ? `<span class="bd">${nF}</span>` : ""}</button></div><button>検索</button></form>
     ${COMMON.years.length > 1 ? `<div class="chips">
       <a class="chip ${all ? "" : "on"}" href="${url({ ...keep, ...(old && { o: "old" }) })}">${wareki(CUR)}だけ</a>
       <a class="chip ${all ? "on" : ""}" href="${url({ ...keep, all: 1, ...(old && { o: "old" }) })}">全部の年</a></div>` : ""}
     ${MY?.kyoku ? `<div class="chips"><a class="chip mychip ${myK ? "on" : ""}" href="${url(myK ? base : { ...base, my: 1 })}">★ ${esc(MY.kyoku)}</a></div>` : ""}
-    ${word ? "" : `<div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="#/search?tag=${enc(t)}${A}">${esc(t)}</a>`).join("")}</div>`}`;   // 言葉で探したときはテーマのボタンを出さない（2026-12-09 案A。結果の一部に見えるため）
-  if (!word && !tag) { view.innerHTML = html + `<p class="muted">言葉を入れるか、テーマを選んでください。</p>`; return; }
+    ${word ? "" : `<div class="chips">${tags.slice(0, 30).map(([t]) => `<a class="chip ${t === tag ? "on" : ""}" href="${url({ tag: t, ...(all && { all: 1 }), ...(old && { o: "old" }), ...(myK && { my: 1 }) })}">${esc(t)}</a>`).join("")}</div>`}`;   // 言葉で探したときはテーマのボタンを出さない（2026-12-09 案A。結果の一部に見えるため）
+  // 言葉もテーマもないときは、絞り込みの条件だけで探す（ホームの窓のしるしから来たとき。2026-12-19 本人「ホームにも付けて」）
+  const fOnly = !word && !tag;
 
   let tps = topics;
   if (tag) tps = tps.filter((tp) => (tp.tags || []).includes(tag));
@@ -2718,6 +2720,9 @@ function search(q) {
       }
     }
     hits.sort((a, b) => sgn * byDateDesc({ _t: a[0] }, { _t: b[0] }));
+  } else if (fOnly) {   // 条件だけのときの全文は、市の答弁（◎）だけ
+    for (const s of sets) for (const t of s.data.threads) for (const i of t.items) if (i[1] === "◎" && (!myK || i[4] === myK)) hits.push([t, i]);
+    hits.sort((a, b) => sgn * byDateDesc({ _t: a[0] }, { _t: b[0] }));
   }
   SK.hits = hits; SK.dup = null;
   const hitsF = hits.filter(([t, i]) => skHit(t, i, F));
@@ -2727,14 +2732,14 @@ function search(q) {
   const al = word ? aliasesOf(word) : [];
   const ws = searchWords(word);
   if (word) html +=`<p class="muted">${ws.length > 1 ? `「${esc(ws.join("」と「"))}」の全部を含むものを探しています（議員・答えた人の名前も含めます）。` : ""}全角・半角、大文字・小文字のちがいは気にせず探しています。${al.length ? `「${esc(al.slice(0, 6).join("」「"))}」${al.length > 6 ? "など" : ""}も一緒に探しています。` : ""}</p>`;
-  html += `<div class="chips">
+  if (!fOnly || nF) html += `<div class="chips">
     <a class="chip ${old ? "" : "on"}" href="${url({ ...keep, ...(all && { all: 1 }) })}">新しい順</a>
     <a class="chip ${old ? "on" : ""}" href="${url({ ...keep, ...(all && { all: 1 }), o: "old" })}">古い順</a></div>`;
   const tagsF = skTags(F);
   html += tagsF.length
     ? `<div class="sk-nh"><h2>要約 ${tps.length}件</h2><div class="sk-cds">${tagsF.map(([f, v], n) => `<button type="button" data-n="${n}" aria-label="${esc(skLabel(f, v))}を外す">${esc(skLabel(f, v))}</button>`).join("")}</div><button type="button" class="sk-cl" id="skClr">すべて外す</button></div><div id="r1"></div>`
-    : `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
-  if (word) html += `<h2>全文の発言（${hitsF.length}）</h2><div id="r2"></div>`;
+    : fOnly ? `<p class="muted">窓の右のしるしから、答弁者などで探せます。</p>` : `<h2>要約のある答弁（${tps.length}）</h2><div id="r1"></div>`;
+  if (word || fOnly && nF) html += `<h2>${word ? "全文の発言" : "全文の答弁"}（${hitsF.length}）</h2><div id="r2"></div>`;
   view.innerHTML = html;
   const sb = $("#skBtn");
   if (sb) sb.onclick = openSk;
@@ -2743,14 +2748,26 @@ function search(q) {
   });
   const clr = $("#skClr");
   if (clr) clr.onclick = () => { location.hash = skUrl(q, skEmpty()); };
-  $("#r1").append(more(tps, (tp) => topicCard(tp, { q: word }), 20, "m1"));
-  if (word) $("#r2").append(more(hitsF, ([t, i]) => {
+  if ($("#r1")) $("#r1").append(more(tps, (tp) => topicCard(tp, { q: word }), 20, "m1"));
+  if ($("#r2")) $("#r2").append(more(hitsF, ([t, i]) => {
     const m = IDX.meeting.get(t.meeting);
     const who = i[1] === "◆" ? `${i[2]} 議員` : i[3];
     // 押したら当たった発言へ飛んで、探した言葉に黄色（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）
-    return `<a class="card" href="#/t/${t.id}?s=${i[0]}&q=${enc(word)}"><div class="meta">${date(m)}・${esc(m.label)}</div>
+    return `<a class="card" href="#/t/${t.id}?s=${i[0]}${word ? `&q=${enc(word)}` : ""}"><div class="meta">${date(m)}・${esc(m.label)}</div>
       <div class="ttl">${esc(who)}</div><div>${snippet(i[5], word)}</div></a>`;
   }, 20, "m2"));
+  // ホームのしるしから来たときは、すぐ絞り込みの画面を開く（アドレスの sk は消して、戻ったときに開き直さないように）
+  if (q.get("sk") === "1") {
+    const u = new URLSearchParams(q); u.delete("sk");
+    history.replaceState(history.state, "", "#/search?" + u.toString());   // 戻る先の記録（navEnter の nav）は残す
+    if (NAV[NAV_POS]) NAV[NAV_POS].h = location.hash;
+    openSk();
+  }
+}
+// ホームの窓のしるし：打った言葉があればその言葉で（なければ言葉なしで）全部の年を探して、絞り込みの画面を開く
+function skFromHome(form) {
+  const w = form.querySelector('input[name="q"]').value.trim();
+  location.hash = "#/search?" + new URLSearchParams({ ...(w && { q: w }), all: 1, sk: 1 }).toString();
 }
 
 /* ---------- 検索の絞り込み（2026-12-19 本人が見本の型2・案Aを選んだ。memo/gamen.md） ----------
@@ -2786,7 +2803,7 @@ function skRead(q, all) {
 // 今の検索の条件（言葉・テーマ・年・並び・所属）はそのままで、絞り込みだけ差し替えたアドレス
 function skUrl(q, F) {
   const u = new URLSearchParams();
-  for (const [k, v] of q) if (!SK_KEYS.includes(k)) u.append(k, v);
+  for (const [k, v] of q) if (!SK_KEYS.includes(k) && k !== "sk") u.append(k, v);
   for (const k of SK_KEYS) for (const v of F[k]) u.append(k, String(v));
   return "#/search?" + u.toString();
 }
