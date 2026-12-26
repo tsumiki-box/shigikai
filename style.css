@@ -1,0 +1,766 @@
+:root {
+  --ink: #1d2830;
+  --muted: #667480;
+  --line: #e2e6e9;
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --navy: #1f3a4d;
+  --accent: #2f7d6d;
+  --accent-soft: #e3f1ed;
+  --q: #f1f4f7;
+  --a: #fbf7ec;
+  --a-bub: #e3f1ed;
+  --a-ink: #1b3d35;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  padding-bottom: calc(68px + env(safe-area-inset-bottom));
+}
+a { color: var(--accent); text-decoration: none; }
+button, input, select { font: inherit; }
+
+.top {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--navy); color: #fff;
+  padding: 10px 16px calc(10px) ; display: flex; align-items: baseline; gap: 10px;
+}
+/* 題名だけ明朝（LINEの画像＝案Dと同じ書体。2026-12-12）。brand.woff2 は「広島市議会 答弁ノート」の字だけ入れた Zen Old Mincho（OFL） */
+@font-face { font-family: "BrandMincho"; src: url("brand.woff2?v=20261212") format("woff2"); font-weight: 900; font-display: swap; }
+.brand { color: #fff; font-family: "BrandMincho", serif; font-weight: 900; letter-spacing: .06em; font-size: 1.08em; }
+.top .sub { font-size: 12px; opacity: .75; }
+
+main { max-width: 760px; margin: 0 auto; padding: 12px 14px 24px; }
+h1 { font-size: 20px; margin: 8px 0 4px; }
+h2 { font-size: 16px; margin: 22px 0 8px; color: var(--navy); }
+.muted { color: var(--muted); font-size: 13px; }
+.loading { text-align: center; color: var(--muted); margin-top: 40px; }
+
+.tabs {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
+  display: flex; background: #fff; border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs[hidden], .more[hidden] { display: none; }
+.tabs a {
+  flex: 1; text-align: center; color: var(--muted); font-size: 11px; padding: 6px 0 8px; line-height: 1.3;
+}
+.tabs a .i { display: block; font-size: 20px; }
+.tabs a.on { color: var(--navy); font-weight: 700; }
+
+.card {
+  display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 14px; margin: 8px 0; color: var(--ink);
+}
+a.card:active { background: #f0f3f4; }
+/* 議会タブ：月ごとにたためる見出し */
+details.month { margin: 0; border-bottom: 1px solid var(--line); }
+details.month > summary {
+  list-style: none; display: flex; align-items: center; gap: 10px;
+  padding: 14px 2px; font-size: 16px; font-weight: 700; color: var(--navy);
+}
+details.month > summary::-webkit-details-marker { display: none; }
+details.month > summary .count { margin-left: auto; font-weight: 400; white-space: nowrap; }
+details.month > summary .mh { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }  /* ▼を右端にそろえる（2026-12-23） */
+details.month > summary .msub { font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+details.month > summary .tag { font-weight: 400; vertical-align: 2px; }
+details.month > summary::after {
+  flex: none;
+  content: "▼"; font-size: 11px; color: var(--navy); border: 1px solid var(--line); border-radius: 6px;
+  padding: 3px 7px; background: var(--card); transition: transform .15s;
+}
+details.month[open] > summary::after { transform: rotate(180deg); }
+details.month[open] { padding-bottom: 8px; }
+/* 議会運営委員会を1つにまとめたカード */
+details.card.unei > summary { list-style: none; color: var(--ink); font-size: inherit; }
+details.card.unei > summary::-webkit-details-marker { display: none; }
+details.card.unei > summary .ttl::after { content: " ▸"; color: var(--muted); font-weight: 400; }
+details.card.unei[open] > summary .ttl::after { content: " ▾"; }
+details.card.unei .card { margin: 8px 0 0; }
+.card .meta { font-size: 12px; color: var(--muted); }
+.card .ttl { font-weight: 700; }
+.card .desc { font-size: 0.9em; margin: 2px 0 4px; line-height: 1.5; }
+.card.sess { border: 2px solid var(--accent); background: var(--accent-soft); }
+.card.sess .ttl { color: #23584d; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chip {
+  display: inline-block; font-size: 13px; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+}
+.chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+/* 議会タブの絞り込み（いくつでも選べるので ✓ を付ける）と、委員会の枠 */
+.kchips .chip.on:not(.all):not(.mychip)::before, .subbox .chip.on::before { content: "✓ "; font-size: 11px; }
+.subbox { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; margin: 2px 0 8px; }
+.subbox .sbh { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0 4px; font-size: 13px; }
+.subbox .sbh .muted { font-size: 12px; }
+.subbox .tg { flex: none; color: var(--accent); font-size: 12px; background: none; border: 1px solid #bfdcd3; border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.subbox .sbl { display: flex; gap: 6px; align-items: flex-start; padding: 5px 0; border-top: 1px solid var(--line); }
+.subbox .sbl .k { font-size: 11px; color: var(--muted); width: 34px; flex: none; padding-top: 4px; line-height: 1.3; }
+.subbox .sbl .chips { margin: 0; gap: 5px; }
+.subbox .sbl .chip { font-size: 12px; padding: 2px 8px; background: var(--q); }
+.subbox .sbl .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: #23584d; }
+
+.stance { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; white-space: nowrap; }
+.st-実施する { background: #dff3e4; color: #1e6b35; }
+.st-進める { background: #e1ecfb; color: #234f8a; }
+.st-検討する { background: #fdf0d5; color: #8a5a00; }
+.st-注視する { background: #e9edf2; color: #4a5a6a; }
+.st-困難 { background: #fbe3e1; color: #9a2b22; }
+.st-説明 { background: #eeeeee; color: #555; }
+.st-答えを控える { background: #ece6f3; color: #5b4580; }
+
+/* 論点のカードの上の行：日付と会議は札、議員名は太字（2026-12-10 本人が案Cを選んだ。左の緑の縦線は外した） */
+.topic .tp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.topic .tp-head .fuda { background: #e9eef2; color: var(--navy); font-size: 12px; border-radius: 6px; padding: 2px 8px; }
+.topic .tp-head .who { font-weight: bold; color: var(--navy); font-size: 14px; }
+.topic .qa { margin: 6px 0 0; font-size: 15px; }
+.topic .qa b { display: inline-block; min-width: 2.6em; color: var(--muted); font-size: 12px; }
+/* 答えた人を行の頭に分けて、答弁の画面の吹き出しと同じ緑で出す（議員名の紺と見分ける。2026-12-18 本人「答弁者を目立つように」） */
+.topic .qa .aw { display: flex; align-items: baseline; color: var(--accent); font-weight: 700; font-size: 14px; line-height: 1.5; margin-bottom: 2px; }
+.topic .qa .aw b { font-weight: 400; flex: none; }   /* 答えた人が多くて折り返しても、2行目から名前の頭にそろう */
+.topic .qa .aw mark, .topic .tp-head .who mark { color: var(--ink); }
+.topic .hit-line { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.topic .hit-line mark { color: var(--ink); }
+/* 答弁書のくわしさの要約 */
+.topic .yoten { color: var(--muted); font-size: 14px; }
+/* 会話の形（2026-12-09 本人がC案を選んだ）：質問（議員）は左、答弁（答える人は全員）は右の吹き出し */
+.bub { position: relative; margin: 10px 0 0; padding: 8px 12px 10px; font-size: 15px; line-height: 1.75; }
+.bub .who { display: block; font-size: 12px; font-weight: 700; margin-bottom: 2px; white-space: normal; }
+.bub p { margin: 0 0 8px; }
+.bub p:last-child { margin-bottom: 0; }
+.bub.q { margin-right: 28px; background: var(--q); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; }
+.bub.q .who { color: var(--navy); }
+.bub.a { margin-left: 28px; background: var(--a-bub); color: var(--a-ink); border-radius: 14px 14px 4px 14px; }
+.bub.a .who { color: var(--accent); text-align: right; }
+.promise { font-size: 14px; background: #fff8e6; border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+.promise::before { content: "予定・約束"; display: block; font-size: 11px; color: #8a5a00; font-weight: 700; }
+
+.speech { padding: 8px 12px 10px; margin: 10px 0; font-size: 15px; white-space: pre-wrap; }
+.speech.q { margin-right: 28px; background: #fff; border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; }
+.speech.a { margin-left: 28px; background: var(--a-bub); color: var(--a-ink); border-radius: 14px 14px 4px 14px; }
+.speech .who { display: block; font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 2px; white-space: normal; }
+.speech.a .who { color: var(--accent); text-align: right; }
+/* 議長・委員長などの進行（左右どちらでもない）：真ん中に、薄い色で */
+.speech.c { margin: 10px 14px; background: #ecebe6; color: #4a5560; border-radius: 10px; font-size: 14px; }
+.speech.c .who { color: var(--muted); text-align: center; }
+.speech.hl { outline: 2px solid var(--accent); }
+mark { background: #ffe58a; padding: 0 1px; }
+
+details { margin: 8px 0; }
+summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+
+.search { display: flex; gap: 6px; margin: 8px 0; }
+.search input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.search button, .lock button {
+  padding: 10px 16px; border: 0; border-radius: 10px; background: var(--navy); color: #fff; font-weight: 700;
+}
+.note { font-size: 13px; color: var(--muted); background: #fff; border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; }
+/* 戻るボタンは画面の上（タイトルの帯の下）にいつも出しておく（2026-12-08 本人の希望・案A） */
+.back {
+  position: sticky; top: var(--top-h, 52px); z-index: 4;
+  display: block; font-size: 14px; margin: -12px -14px 4px; padding: 10px 14px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.lock { max-width: 360px; margin: 48px auto; text-align: center; }
+.lock input[type=password] { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; margin: 12px 0 8px; }
+.lock .check { display: block; font-size: 14px; color: var(--muted); margin-bottom: 12px; }
+.lock button { width: 100%; }
+.err { color: #9a2b22; }
+.more { display: block; width: 100%; padding: 10px; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--accent); }
+
+/* 年のボタン（画面の中。2026-12-23） */
+.ych { margin: 6px 0 8px; }
+/* 上の帯の虫めがねと、押すと開く検索の窓（2026-12-23） */
+.top { align-items: center; min-height: 52px; box-sizing: border-box; }
+.qs-btn { margin: -8px -10px -8px auto; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fff; font-size: 28px; line-height: 1;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.qs-btn[hidden] { display: none; }
+.qs-back { position: fixed; inset: var(--top-h, 52px) 0 0; z-index: 18; background: rgba(0,0,0,.35); }
+.qs-in { position: fixed; top: var(--top-h, 52px); left: 0; right: 0; z-index: 19; max-width: 760px; margin: 0 auto; background: var(--bg);
+  padding: 6px 14px 14px; border-radius: 0 0 16px 16px; }
+.qs-h { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+/* ホーム（2026-12-08 作り直し） */
+.search.big { margin: 10px 0 6px; }
+.search.big input { padding: 13px 14px; font-size: 16px; border: 1.5px solid var(--navy); }
+.search.big button { padding: 13px 18px; }
+/* ホームの「最近の検索」（2026-12-09 案B） */
+.rhead { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.rhead button { border: 0; background: none; color: var(--accent); font-size: 12px; padding: 0; }
+.chip.rx { display: inline-flex; align-items: center; padding: 0 0 0 10px; }
+.chip.rx a { color: var(--ink); padding: 3px 0; }
+.chip.rx .x { border: 0; background: none; color: var(--muted); font-size: 13px; padding: 3px 9px 3px 6px; }
+.rhint { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+.card.cont { color: var(--ink); }
+.cont .cont-b { min-width: 0; display: flex; flex-direction: column; }
+.cont .rc-t { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 88px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 6px; color: var(--ink); text-align: center; }
+.tile:active { background: #f0f3f4; }
+.tile .ti-i { font-size: 24px; line-height: 1.2; }
+.tile .ti-l { font-weight: 700; font-size: 15px; }
+.tile .ti-s { font-size: 12px; color: var(--muted); }
+.more-l { display: block; text-align: right; font-size: 14px; padding: 8px 2px; }
+/* ホームの下の3つのタイル（使い方・ご意見・アプリを教える。2026-12-15 案2） */
+.home-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0 8px; }
+.home-tiles a { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 4px 8px;
+  text-align: center; color: var(--ink); font-size: 13px; line-height: 1.35; }
+.home-tiles a:active { background: #f0f3f4; }
+.home-tiles .ic { display: block; width: 32px; height: 32px; margin: 0 auto 5px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); line-height: 32px; font-size: 16px; font-weight: 700; }
+/* はじめての方へ（ホームの検索の下）と使い方ページ（2026-12-12 案B） */
+.guide-b { border: 1px solid #e3c84a; background: #fffbe6; border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: 14px; line-height: 1.6; }
+.guide-b b { display: block; margin-bottom: 4px; }
+.guide-b ul { margin: 0 0 6px; padding-left: 1.2em; }
+.guide-b .gb-ft { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.guide-b .gb-ft a { font-weight: 700; }
+.guide-b .gb-ft button { border: 0; background: none; color: var(--muted); font: inherit; padding: 4px 0; cursor: pointer; }
+.guide { font-size: 14px; line-height: 1.75; }
+.guide h2.gd-h { font-size: 17px; margin: 22px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--top-h, 52px) + 56px); }
+.guide h3 { font-size: 15px; color: var(--navy); margin: 14px 0 2px; }
+.guide p { margin: 0 0 6px; }
+.guide .mk { background: linear-gradient(transparent 55%, #ffe27a 55%); } /* 使い方の大事な所に黄色の下線（2026-12-15） */
+.guide ul { margin: 4px 0 8px; padding-left: 1.3em; }
+.gd-warn { background: #fdf1ee; border-left: 4px solid #c8553d; padding: 8px 10px; border-radius: 6px; margin: 8px 0; }
+.guide details.shuroku { margin: 10px 0; }
+
+/* 用語集：タップできる言葉と、下からせり上がる説明 */
+.term { display: inline; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline dotted var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.term:active { background: var(--accent-soft); }
+.sheet[hidden] { display: none; }
+.sheet .yg-back { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; }
+.sheet .yg-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-width: 760px; margin: 0 auto;
+  max-height: 78vh; display: flex; flex-direction: column; background: var(--card); border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 20px rgba(0,0,0,.15); transform: translateY(100%); transition: transform .2s ease-out; }
+.sheet.open .yg-back { opacity: 1; }
+.sheet.open .yg-sheet { transform: translateY(0); }
+.sheet .yg-sheet::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+.sheet .yg-close { position: absolute; top: 6px; right: 8px; width: 40px; height: 40px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+.sheet .yg-body { overflow-y: auto; padding: 4px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; }
+.sheet h2 { margin: 6px 40px 8px 0; font-size: 20px; }
+.sheet h3 { font-size: 14px; color: var(--navy); margin: 14px 0 4px; }
+.sheet p { margin: 6px 0; }
+.sheet .yg-short { font-weight: 700; }
+.sheet .yg-tatoe { background: var(--a); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+.sheet .yg-tatoe b { display: block; font-size: 11px; color: #8a5a00; }
+.sheet .yg-src { margin-top: 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.sheet .yg-src b { display: block; }
+
+/* 議会の1年の流れ */
+.nenpyo { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0 12px; }
+.nenpyo summary { font-weight: 700; font-size: 15px; }
+.nenpyo table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 14px; }
+.nenpyo th { text-align: left; vertical-align: top; white-space: nowrap; color: var(--navy); padding: 6px 10px 6px 0; border-top: 1px solid var(--line); }
+.nenpyo td { padding: 6px 0; border-top: 1px solid var(--line); line-height: 1.6; }
+
+/* 特別委員会のテーマ */
+h2.agb { font-size: 16px; margin: 22px 0 6px; padding-left: 8px; border-left: 4px solid var(--navy); }
+h3.ags { font-size: 14px; margin: 12px 0 6px; color: var(--muted); }
+.iin-e .meta { display: block; margin-bottom: 4px; }
+/* テーマ別：任期の見出しと、たためる会議の行（2026-12-12） */
+h2.iin-g { font-size: 14px; margin: 20px 0 2px; padding: 4px 10px; background: var(--navy); color: #fff; border-radius: 6px; }
+details.iin-e { padding: 0 14px; }
+details.iin-e > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 11px 0; cursor: pointer; }
+details.iin-e > summary::-webkit-details-marker { display: none; }
+details.iin-e > summary .iin-d { font-weight: 700; font-size: 14px; }
+details.iin-e > summary .iin-d small { font-weight: 400; font-size: 12px; color: var(--muted); }
+details.iin-e > summary .iin-n { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+details.iin-e > summary::after { content: "▼"; font-size: 10px; color: var(--navy); transition: transform .15s; }
+details.iin-e[open] > summary::after { transform: rotate(180deg); }
+details.iin-e[open] { padding-bottom: 6px; }
+.iin-m { display: block; padding: 10px 0 4px; border-top: 1px solid var(--line); font-size: 13px; }
+.iin-t { display: block; padding: 8px 0; border-top: 1px solid var(--line); color: var(--ink); }
+.iin-t b { display: block; font-size: 14px; }
+.iin-t span { display: block; font-size: 13px; color: var(--muted); }
+
+/* お気に入り（★） */
+.favbtn { border: 1px solid var(--line); background: #fff; color: #b07d00; border-radius: 8px; font-size: 18px; line-height: 1;
+  padding: 5px 8px; cursor: pointer; flex: none; }
+.favbtn.on { background: #fff6dc; border-color: #f0d68a; }
+.favbtn.wide { font-size: 14px; padding: 7px 12px; font-weight: 700; }
+.speech .who .favbtn { float: right; font-size: 15px; padding: 2px 7px; margin: -2px 0 2px 6px; }
+.row .rt { display: flex; align-items: center; gap: 6px; flex: none; }
+.favbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.favbar .lnk, .fs-btns button { border: 1px solid var(--line); background: #fff; color: var(--accent); border-radius: 8px; padding: 7px 12px; font-size: 14px; cursor: pointer; }
+.favmemo { font-size: 14px; background: #fff6dc; border-radius: 8px; padding: 4px 10px; margin: 6px 0; white-space: pre-wrap; }
+.favmemo::before { content: "メモ　"; font-size: 11px; color: #8a5a00; font-weight: 700; }
+.favcard .favlink { display: block; color: var(--ink); }
+.favcard .fc-text { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.favcard .fc-ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.favcard .fc-ft .favbtn { font-size: 13px; }
+/* 正式に差し替わって行き先のない速報の保存（2026-12-21。見本 site/mihon/sashikae.html） */
+.favcard.gone .favlink, .favcard.gone .ttl { color: var(--muted); }
+.gone-note { background: #fff6dc; border: 1px solid #f0d68a; border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 14px; line-height: 1.6; }
+.gone-note b { color: #8a5a00; }
+.gone-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.gone-btns a, .gone-btns button { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--accent); font-weight: 700; }
+.chip.add { color: var(--accent); border-style: dashed; }
+.fs-what { background: var(--bg); border-radius: 8px; padding: 6px 10px; }
+.sheet textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 15px; }
+.fs-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.fs-btns .fs-ok { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+.fs-btns .fs-del { color: #9a2b22; margin-left: auto; }
+#toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  background: rgba(29,40,48,.92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#toast.show { opacity: 1; }
+.speech, .topic { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }
+/* 収録状況（ホーム）と、会議録がまだ入っていない会議（議会タブ） */
+details.card.shuroku > summary { list-style: none; cursor: pointer; }
+details.card.shuroku > summary::-webkit-details-marker { display: none; }
+details.card.shuroku > summary .count::after { content: " ▸"; }
+details.card.shuroku[open] > summary .count::after { content: " ▾"; }
+.shuroku-t { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0 6px; }
+.shuroku-t th, .shuroku-t td { padding: 5px 4px; border-top: 1px solid var(--line); text-align: center; vertical-align: top; }
+.shuroku-t th:first-child { text-align: left; font-weight: 400; color: var(--muted); }
+.shuroku-t tr:first-child th { border-top: 0; color: var(--muted); font-weight: 400; }
+.shuroku-t td small { display: block; font-size: 11px; color: var(--muted); }
+.shuroku-t td.yet { color: #8a5a00; }
+.tag.yet { background: #f6ecd6; color: #7a5200; }
+.tag.setsu { background: #eceae4; color: #555; margin-right: 6px; }  /* 説明・報告の印（2026-12-10） */
+.tag.touron { background: #f3e6e1; color: #8a3b22; margin-right: 6px; }  /* 討論の印（2026-12-11） */
+/* やりとりのカードの右上の札（要約まだ・速報。2026-12-23 に「要約あり」「全文のみ」をやめた） */
+.tc-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tc-top .tag { flex: none; }
+.tc-top > .meta { margin-right: auto; }  /* 札は右に寄せて並べる */
+.tag.none { background: #eef0f2; color: var(--muted); }
+details.month > summary .count small { font-size: 12px; color: #8a5a00; }
+/* 議会タブ：会議録が一部まだの年に出す1行の帯（折り返さない） */
+/* 議員のプロフィール（2026-12-08） */
+.card.prof .row { font-weight: 700; }
+ul.plist { margin: 2px 0 8px; padding-left: 1.2em; line-height: 1.7; }
+ul.plist .tag { vertical-align: 1px; }
+
+/* 議案タブの入口（2026-12-09 案1）：議会を月つきの呼び名で並べる */
+.sess-row .ttl { font-size: 17px; }
+.sess-row .meta { margin-top: 2px; }
+.sess-row b.sp { color: #9a2b22; font-weight: 700; }
+details.zen { margin: 4px 0 10px; }
+details.zen > summary { padding: 6px 2px; }
+
+/* わたしの所属（2026-12-09 試作） */
+.my-h { display: flex; justify-content: space-between; align-items: baseline; }
+.my-h a { font-size: 14px; }
+.my-sub { margin: -6px 0 4px; font-size: 12px; color: var(--muted); }
+.card.my-i { color: var(--ink); line-height: 1.5; }
+.who-b { display: inline-block; font-size: 12px; padding: 0 7px; margin-right: 6px; border-radius: 6px; background: var(--accent-soft); color: #23584d; }
+.who-b.mayor { background: #ece8f7; color: #4a3d87; }
+.who-b.kyoku { background: #e3edf8; color: #1d4e80; }
+.who-b.bu { background: #fbeedd; color: #7a4a0c; }
+.my-rk { align-items: center; margin-top: -4px; }
+.my-rk > .meta { margin-right: 2px; font-size: 12px; color: #777; }
+.my-rk .chip .meta { font-size: 11px; }
+.my-rk .chip.on .meta { color: inherit; }
+.my-tg { font-size: 12px; color: var(--accent); margin-top: 2px; }
+.my-kw { color: #8a8f8c; display: inline-block; }
+.my-nw { display: inline-block; }
+.card.my-reg { color: var(--ink); }
+/* 日付の見出しでまとめた一覧・テーマの1行・議員の画面の入口（2026-12-23） */
+.dl-h { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 6px; color: var(--navy); }
+.dl-h b { white-space: nowrap; }
+.dl-h .count { margin-left: auto; }
+.dl-b { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.dl-g { padding: 8px 0 4px; }
+.dl-g + .dl-g, .dl-g.ln a + a { border-top: 1px solid var(--line); }
+.dl-g.ln { padding: 0; }
+.dl-h .meta, .dl-g > .meta { font-size: 13px; color: var(--muted); }
+.dl-g > .meta { padding: 0 12px; }
+.dl-g a { display: block; padding: 6px 12px; color: var(--ink); line-height: 1.5; }
+.dl-g.ln a { padding: 9px 12px; }
+.dl-g .my-tg { display: block; }
+.tgr { flex-wrap: nowrap; overflow-x: auto; align-items: center; margin-right: -14px; padding-right: 14px; scrollbar-width: none; }
+.tgr::-webkit-scrollbar { display: none; }
+.tgr > * { flex: none; white-space: nowrap; }
+.tgr > .meta { font-size: 12px; color: #777; }
+.tgr .chip .meta { font-size: 11px; }
+.tgr .chip.on .meta { color: inherit; }
+.gk-in { margin-top: 10px; }
+.gk-in .meta { display: block; }
+.gk-s { color: #34557e; }
+.gk-0 { font-size: 13px; margin: 6px 0; }
+.my-sel { font-size: 16px; padding: 8px; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.my-ck { display: flex; flex-direction: column; }
+.my-ck .ck { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 15px; padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); }
+.my-ck .box { width: 20px; height: 20px; flex: none; border: 1.5px solid var(--line); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; background: #fff; }
+.my-ck .ck.on .box { background: var(--navy); border-color: var(--navy); color: #fff; }
+.my-ck .ck .meta { font-size: 12px; }
+.my-ck .ck.old { color: var(--muted, #777); }
+.my-h3 { font-size: 14px; margin: 16px 0 4px; color: var(--navy); }
+.my-btns { display: flex; gap: 8px; margin: 18px 0; }
+.my-btns .more { flex: 1; margin: 0; }
+.my-save { background: var(--navy); color: #fff; border-color: var(--navy); }
+.my-save:disabled { opacity: .4; }
+/* 下のタブの「保存」（しおりの印。2026-12-09） */
+.tabs a .i .bm { width: 18px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vertical-align: -3px; }
+.tabs a.on .i .bm { fill: currentColor; }
+/* わたしの所属（議会タブ・会議の画面。2026-12-10。色は本人が見本の案B「藍」を選んだ。site/mihon/my-iro.html） */
+.chip.mychip { border-color: #34557e; color: #34557e; }   /* 議会タブと検索の「わたしの所属」の札（検索は 2026-12-17） */
+.chip.mychip.on { background: #34557e; border-color: #34557e; color: #fff; }
+.mycount { color: #34557e; font-weight: 700; }
+.tag.mine { background: #e4ecf5; color: #34557e; margin-right: 6px; }
+h2.myh { color: #34557e; }
+/* 議案の画面の「ほかの資料」（説明資料PDF。2026-12-10） */
+details.npdf > summary { color: var(--accent); font-size: 14px; margin: 6px 0; cursor: pointer; }
+
+/* 論点の下の「原文で確かめる ›」と、全文の中の「↑ 論点へ戻る」（2026-12-10） */
+.gen-btn { display: block; border: 0; background: none; padding: 6px 0 2px; color: var(--accent); font-size: 14px; text-align: left; cursor: pointer; }
+.gen-back { display: block; width: 100%; border: 0; border-radius: 8px; background: #fff7d6; padding: 8px 10px; margin: 10px 0 4px; color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }
+/* 長い発言で「全部読む」を開いたら、頭だけの部分は隠す（同じ文が2回出ていた） */
+.speech:has(> details[open]) > .pv { display: none; }
+.gen-back { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }   /* 上の「‹ 戻る」の帯に隠れないように */
+mark.gen-mk { background: #fff0a0; color: inherit; padding: 1px 0; border-radius: 2px; }   /* 原文の中の、要約に使った文 */
+/* 論点の目次（2026-12-11） */
+.toc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 6px; margin: 0 0 12px; scroll-margin-top: calc(var(--top-h, 52px) + 52px); }
+.toc-h { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.toc ol { margin: 0; padding: 0 0 0 1.6em; }
+.toc li { border-top: 1px solid var(--line); font-size: 15px; }
+.toc li:first-child { border-top: 0; }
+.toc li::marker { color: var(--muted); font-size: 13px; }
+.toc a { display: block; padding: 8px 0; color: var(--ink); text-decoration: none; }
+.toc a::after { content: " ›"; color: var(--accent); }
+.tp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 8px; }
+.tp-foot .gen-btn { white-space: nowrap; }
+/* 「まちがいを知らせる」（2026-12-16 案A）：論点の右下に小さく。要約のないやりとりは上のボタンの並び */
+.tp-r { display: flex; gap: 12px; margin-left: auto; }
+.shirase { font-size: 13px; color: var(--muted); padding: 6px 2px 2px; white-space: nowrap; }
+.favbar .shirase { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; }
+/* 本会議の再質問の札（2026-12-14 案A） */
+.req { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: #fbe9cf; color: #8a5a12; margin-right: 6px; vertical-align: 1px; white-space: nowrap; }
+.to-toc { margin-left: auto; font-size: 13px; color: var(--muted); text-decoration: none; padding: 6px 0 2px; white-space: nowrap; }
+.chip.tp-go { cursor: pointer; }
+
+/* 速報（録画からの自動文字起こし）の印（見本 2026-12-12） */
+.tag.sokuho { background: #ffe38a; color: #6b4a00; margin-left: 6px; font-weight: 700; }
+.tag.sokuho.sm { margin-left: 0; margin-right: 6px; font-size: 11px; }
+.sokuho-note { background: #fff8e1; border-left: 4px solid #e0b000; padding: 8px 10px; }
+.sokuho-big { display: inline-block; background: #f2b600; color: #fff; font-weight: 700; font-size: 13px; padding: 1px 10px; border-radius: 6px; margin-right: 6px; }
+.sokuho-sub { display: block; font-size: 11px; color: #8a6a00; margin-top: 2px; }
+
+/* 説明・報告の要約（2026-12-12。見本 site/mihon/setsumei-youyaku.html） */
+.ss-title { font-weight: 700; color: var(--navy); font-size: 17px; margin: 2px 0 6px; }
+.ss-gaiyou { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; font-size: 15px; line-height: 1.7; }
+.ss-gaiyou b { display: block; font-size: 12px; color: var(--muted); }
+.ss-matome { font-size: 15px; line-height: 1.7; margin: 6px 0; }
+.ss-kazu { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.ss-kazu span { background: #eef4ea; color: #2f5a2a; font-size: 12px; border-radius: 6px; padding: 2px 8px; }
+.ss-full summary { font-size: 13px; color: var(--accent); cursor: pointer; margin: 4px 0; }
+
+/* 議案タブ：議会ごとのまとめ（2026-12-13） */
+/* 案A（2026-12-16）：白いカード＋見出しの下に短い行 */
+.gmatome { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0; }
+.gmatome h2 { margin: 0 0 8px; font-size: 16px; color: var(--navy); }
+.gmatome .ai { display: inline-block; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 2px; line-height: 1.6; }
+.gmatome .pt { padding: 9px 0; border-top: 1px solid var(--line); }
+.gmatome .pt:first-of-type { border-top: 0; padding-top: 0; }
+.gmatome .hd { font-weight: 700; font-size: 15.5px; display: flex; align-items: center; gap: 7px; }
+.gmatome .hd::before { content: ""; flex: none; width: 4px; height: 16px; border-radius: 2px; background: var(--accent); }
+.gmatome ul { margin: 3px 0 0; padding: 0 0 0 11px; list-style: none; font-size: 14.5px; line-height: 1.6; color: #34424c; }
+.gmatome li { position: relative; padding-left: 12px; margin-bottom: 2px; }
+.gmatome li::before { content: ""; position: absolute; left: 0; top: .75em; width: 4px; height: 4px; border-radius: 50%; background: #9aa6ae; }
+.gmatome .num { font-weight: 700; color: var(--a-ink); background: var(--accent-soft); border-radius: 4px; padding: 0 3px; }
+.gmatome .meta { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.gcount { margin-top: 4px; }
+.sess-row .gmain { font-size: 14px; line-height: 1.6; margin-top: 4px; color: var(--ink); }
+.tag.kyoku { background: #eef1f4; color: #44525d; margin-right: 6px; }
+.tag.kyoku.my { background: #fff1b8; color: #6b5200; font-weight: 700; }
+.gsplit { font-size: 12px; color: #9a2b22; }
+.gcard .desc { color: #3b4750; }
+details.gte > summary { color: var(--muted); font-weight: 400; }
+.ntext { white-space: pre-line; line-height: 1.7; margin: 4px 0; }
+
+/* 議会カレンダー（2026-12-14。ホームの日めくりの1行＝見本 calendar3 の案1、月の表＝calendar2） */
+.ck-h { --c: #1f3a4d; --s: #dfe6ec; }   /* 本会議＝紺 */
+.ck-j { --c: #2f7d6d; --s: #e3f1ed; }   /* 常任委員会＝緑 */
+.ck-t { --c: #b8641c; --s: #fbeedd; }   /* 特別委員会＝橙 */
+.ck-y { --c: #6b4c9a; --s: #ece6f5; }   /* 予算・決算＝紫 */
+.ck-o { --c: #667480; --s: #eef0f2; }
+.cal-line { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid #d5dce2; border-radius: 12px; padding: 0 10px; height: 46px; margin: 10px 0; color: var(--ink); text-decoration: none; overflow: hidden; white-space: nowrap; }
+.cal-mk { flex: none; width: 34px; height: 34px; border-radius: 7px; overflow: hidden; border: 1px solid #c9d1d8; text-align: center; background: #fff; }
+.cal-mk i { display: block; font-style: normal; font-size: 9px; line-height: 12px; color: #fff; background: #2f7d6d; letter-spacing: .5px; }
+.cal-mk b { display: block; font-size: 15px; line-height: 21px; }
+.cal-dw { flex: none; font-size: 12px; color: var(--muted); }
+.cal-ev { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-go { margin-left: auto; color: var(--muted); font-size: 18px; flex: none; }
+.cal-chip { display: inline-block; font-size: 13px; font-weight: 600; color: var(--c); background: var(--s); border-radius: 6px; padding: 1px 8px; }
+.cal-chip.ck-h { background: var(--c); color: #fff; }
+.cal-none { font-size: 13px; color: var(--muted); }
+.cal-none b { color: var(--ink); font-weight: 600; }
+.cal-box { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 8px; }
+.cal-hd { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 6px; }
+.cal-hd b { font-size: 16px; }
+.cal-nav { display: inline-block; min-width: 40px; text-align: center; font-size: 22px; line-height: 32px; color: var(--accent); text-decoration: none; }
+.cal-nav.off { visibility: hidden; }
+.cal-kaiki { font-size: 11px; color: #1f3a4d; background: #eef2f6; border-radius: 4px; padding: 1px 6px; margin: 0 2px 4px; }
+.cal-wk { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 11px; color: var(--muted); text-align: center; margin: 4px 0 2px; }
+.cal-wk span:first-child { color: #c0392b; } .cal-wk span:last-child { color: #2c6fb3; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--line); }
+.cal-d { border-bottom: 1px solid var(--line); min-height: 60px; padding: 2px 1px; overflow: hidden; cursor: pointer; }
+.cal-d.out { cursor: default; }
+.cal-d.ink { background: #f5f8fb; }
+.cal-d.sel { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.cal-d .n { font-size: 11px; text-align: center; line-height: 18px; }
+.cal-d.sun .n { color: #c0392b; } .cal-d.sat .n { color: #2c6fb3; }
+.cal-d.today .n span { background: var(--accent); color: #fff; border-radius: 50%; display: inline-block; width: 18px; height: 18px; }
+.cal-bar { display: block; font-size: 10px; line-height: 15px; letter-spacing: -.3px; margin: 1px 1px 0; padding: 0 2px; border-radius: 3px; background: var(--s); color: var(--c); border-left: 3px solid var(--c); white-space: nowrap; overflow: hidden; font-weight: 600; }
+.cal-bar.ck-h { background: var(--c); color: #fff; }
+.cal-list { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.cal-list h3 { font-size: 14px; margin: 0 4px 6px; }
+.cal-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink); text-decoration: none; }
+.cal-row i { width: 4px; align-self: stretch; border-radius: 2px; background: var(--c); flex: none; }
+.cal-row .t { flex: 1; min-width: 0; }
+.cal-row .t small { display: block; font-size: 12px; color: var(--muted); }
+.cal-row .cal-k { font-size: 11px; color: var(--c); background: var(--s); border-radius: 10px; padding: 0 7px; white-space: nowrap; flex: none; }
+.cal-row .go { color: var(--muted); flex: none; }
+.cal-hint { font-size: 13px; color: var(--muted); margin: 4px; }
+.cal-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 8px 4px; }
+.cal-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 3px; vertical-align: -1px; }
+
+/* 会議録がまだの会議を、まとまりの中に日付の行で（2026-12-14） */
+.mada-n { color: #8a5a00; }
+
+/* 保存の画面（2026-12-14 案B：アイコンつきの一覧。フォルダの色は作った順に4色をくり返す） */
+.fc1 { --c: #2f7d6d; --s: #e3f1ed; }
+.fc2 { --c: #2d5d86; --s: #e1ebf4; }
+.fc3 { --c: #b8641c; --s: #fbeedd; }
+.fc4 { --c: #6b4c9a; --s: #ece6f5; }
+.fc0 { --c: #7b8790; --s: #eef0f2; }
+.fc-all { --c: #6b4c9a; --s: #ece6f5; }
+.fav-info { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); margin: 0 2px 12px; }
+.fav-info b { color: var(--accent); font-weight: 400; margin-left: auto; white-space: nowrap; }
+.fgrp { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin: 8px 0; }
+.fli { display: flex; align-items: center; gap: 12px; padding: 12px 14px; color: var(--ink); width: 100%; background: none; border: 0; font: inherit; text-align: left; }
+.fli + .fli { border-top: 1px solid var(--line); }
+.fli:active { background: #f0f3f4; }
+.fli .fi { flex: none; width: 40px; height: 40px; border-radius: 11px; background: var(--s); color: var(--c); display: grid; place-items: center; }
+.fli .fi svg { width: 22px; height: 22px; fill: currentColor; }
+.fli .tx { min-width: 0; flex: 1; }
+.fli .nm { display: block; font-weight: 700; }
+.fli .last { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fli .pill { flex: none; font-size: 12px; font-weight: 700; color: var(--c); background: var(--s); border-radius: 99px; padding: 2px 9px; }
+.fli .chev { flex: none; color: #b3bcc2; font-size: 20px; margin-left: -4px; }
+.fli.fadd { color: var(--accent); cursor: pointer; }
+.fli.fadd .fi { background: transparent; border: 1.5px dashed #9fc2b9; color: var(--accent); font-size: 22px; }
+
+/* 月をまたぐ会期の「2月からの続き」（2026-12-14） */
+/* 会期のボタンを目立たない1行に（2026-12-15 案A） */
+.sess-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 4px 0 14px; font-size: 14px; }
+.sess-line a { font-weight: 700; white-space: nowrap; }
+.sess-line span { font-size: 12px; color: var(--muted); }
+/* わたしの所属が答えた札を薄い青に（2026-12-15 案A）。ほかの局の札は字を少し薄く */
+.chips.mytp .chip.my { background: #e4ecf5; border-color: #b7c9de; color: #23405f; }
+.chips.mytp .chip:not(.my) { color: #6f7b85; }
+.meta.my-none { margin-top: 4px; }
+.toc li.my a { background: #e4ecf5; border-radius: 6px; padding-left: 6px; padding-right: 6px; font-weight: 700; color: #23405f; }
+.toc .kk { font-size: 11px; color: #34557e; margin-left: 6px; font-weight: 400; }
+
+/* 議員の一覧（2026-12-15 案A：数字をやめ、区・会派ごとに白い箱1つ・区切り線で並べる） */
+h2.gl-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 6px; }
+.gl-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.gl-it { display: flex; align-items: center; gap: 12px; padding: 10px 14px; color: var(--ink); }
+.gl-it + .gl-it { border-top: 1px solid var(--line); }
+.gl-it:active { background: var(--q); }
+.gl-body { min-width: 0; display: block; }
+.gl-nm { display: block; font-weight: 700; font-size: 16px; line-height: 1.35; }
+.gl-yo { font-size: 11px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.gl-yk { display: inline-block; font-size: 11px; font-weight: 400; padding: 0 6px; border-radius: 4px; background: #fbeedd; color: #8a5a00; margin-left: 6px; vertical-align: 1px; }
+.gl-sub { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.gl-gt { margin-left: auto; color: #b3bcc3; font-size: 20px; line-height: 1; flex: none; }
+
+/* 議案タブの入口（2026-12-15 案C）：白い箱1つに区切り線で並べる。見本 site/mihon/gian-top.html */
+.h1row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }   /* 題名と、右の小さなリンク（決まり方？・1年の流れ？） */
+.gflow:not([open]) { display: none; }
+.gbox { background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-top: 10px; }
+.grow { display: block; padding: 12px 14px; border-top: 1px solid var(--line); color: var(--ink); }
+.grow:first-child { border-top: 0; }
+.grow:active { background: #f0f3f4; }
+.grow .g1 { display: flex; align-items: baseline; gap: 8px; }
+.grow .g1 b { font-size: 16px; }
+.grow .gk { font-size: 11px; border: 1px solid #9aa7ae; color: #5c6b74; border-radius: 10px; padding: 0 7px; line-height: 1.6; }
+.grow .gk.tei { border-color: var(--accent); color: var(--accent); }
+.grow .dt { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.grow .gmain { font-size: 14px; line-height: 1.6; color: #33424c; margin-top: 2px; }
+.grow .gsub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.grow b.sp { color: #9a2b22; }
+.gfoot { text-align: center; font-size: 13px; margin: 16px 0 4px; }
+/* 議会の一覧の札（2026-12-16 本人が見本 site/mihon/joho-shibori.html の案Bを選んだ）：公開待ち／一部公開待ち／速報 */
+.fuda { display: inline-block; font-size: 11px; font-weight: 400; padding: 0 6px; border-radius: 5px; margin-left: 5px; vertical-align: 2px; line-height: 1.6; white-space: nowrap; }
+/* 速報の1回分：名前の下に札と短い説明を1行で */
+/* 全文の検索結果から来たとき（2026-12-17 本人が案Bを選んだ。見本 site/mihon/zenbun-jump.html）：当たった発言の札と、前後を畳むボタン */
+.speech .hit { display: inline-block; font-size: 11px; font-weight: 700; background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+.zf-btn { display: block; width: 100%; margin: 10px 0; padding: 12px 10px; border: 1px dashed var(--line); border-radius: 10px; background: #fff; color: var(--accent); font-size: 14px; cursor: pointer; }
+.zf-btn { scroll-margin-top: calc(var(--top-h, 52px) + 52px); }   /* 上の「‹ 戻る」の帯に隠れないように */
+#zenbun { overflow-anchor: none; }   /* 前の発言を出すときの位置合わせは openFold でする（Chrome の自動の位置合わせと重ならないように） */
+/* 全部の年を初めて読むときの進み具合（2026-12-17） */
+.all-load p { margin: 6px 0; }
+.all-load progress { width: 70%; max-width: 280px; height: 8px; accent-color: var(--accent); }
+/* せり上がる画面を指で下へ払って閉じる（2026-12-17）：中身の端でページ全体が動いたり読み直したりしないように */
+.sheet .yg-body { overscroll-behavior: contain; }
+.sheet .yg-sheet::before { margin: 8px auto 10px; }   /* 取っ手の辺り（中身より上）を少し広くして、つかみやすく */
+
+/* 答弁数ランキング（2026-12-17 見本 site/mihon/ranking.html の案C） */
+.chip.off { color: #a8b1b8; border-style: dashed; background: transparent; }
+.rk-note { font-size: 12px; color: #7a5a12; background: #fbf2dc; border-radius: 8px; padding: 6px 10px; margin: 4px 0 6px; }
+.rk-seg { display: flex; background: #e7eaec; border-radius: 10px; padding: 3px; margin: 8px 0 10px; }
+.rk-seg a { flex: 1; text-align: center; font-size: 13.5px; padding: 5px 0; border-radius: 8px; color: var(--muted); }
+.rk-seg a.on { background: #fff; color: var(--navy); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.rk { padding: 10px 14px; }
+.rk + .rk { border-top: 1px solid var(--line); }
+.rk-row { display: flex; align-items: baseline; gap: 10px; width: 100%; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.rk .no { flex: none; width: 22px; text-align: right; font-weight: 700; color: var(--muted); }
+.rk:nth-child(-n+3) .no { color: var(--accent); }
+.rk .ro { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; }
+.rk .n { flex: none; font-weight: 700; font-size: 17px; color: var(--navy); }
+.rk .n small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.rk .gb { margin: 5px 0 0 32px; height: 6px; background: #eef1f2; border-radius: 3px; overflow: hidden; }
+.rk .gb i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.rk .gb i.k { background: #2d5d86; }
+/* 棒を会議の種類で色分け（2026-12-18 案A。色は議会カレンダーの .ck-* と同じ。議会運営委員会はカレンダーの .ck-o と同じ灰） */
+.rk .gb.kd { display: flex; height: 10px; }
+.rk .gb.kd i { flex: none; border-radius: 0; }
+.rk .gb i.rkc-h, .rk-lg .rkc-h { background: #1f3a4d; }
+.rk .gb i.rkc-y, .rk-lg .rkc-y { background: #6b4c9a; }
+.rk .gb i.rkc-j, .rk-lg .rkc-j { background: #2f7d6d; }
+.rk .gb i.rkc-t, .rk-lg .rkc-t { background: #b8641c; }
+.rk .gb i.rkc-g, .rk-lg .rkc-g { background: #667480; }
+.rk-lg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.rk-lg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.rk .ex { margin: 8px 0 2px 32px; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.rk .ex[hidden] { display: none; }
+.rk .ex .h { font-weight: 700; color: var(--a-ink); }
+.rk .ex .g { display: flex; }
+.rk .ex .g span:last-child { margin-left: auto; }
+.rk .ex .go { display: block; margin-top: 6px; font-weight: 700; }
+.rk-how { text-align: right; margin: 10px 0 0; }
+.rk-how button { font: inherit; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; background: #fff; }
+.rk-howbox { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; margin-top: 8px; font-size: 13px; line-height: 1.65; }
+.rk-howbox[hidden] { display: none; }
+.rk-howbox ul { margin: 0; padding-left: 1.2em; }
+
+/* 検索の絞り込み（2026-12-19 本人が見本の型2・案Aを選んだ。memo/gamen.md）：検索窓の中の右端のしるし → 下から絞り込みの画面 */
+.search .sbox { position: relative; flex: 1; min-width: 0; display: flex; }
+.search .sbox input { flex: 1; min-width: 0; }
+.search .sbox input:not(:only-child) { padding-right: 48px; }
+.search .sk-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 42px; height: 40px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--navy); cursor: pointer; touch-action: manipulation; }
+.search .sk-btn.on { background: var(--accent-soft); color: var(--accent); }
+.search .sk-btn .bd { position: absolute; top: 0; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+/* 要約の件数の行に、選んだ条件の札（押すとその条件を外す）と「すべて外す」 */
+.sk-nh { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; min-width: 0; }
+.sk-nh h2 { margin: 0; flex: none; }
+.sk-cds { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.sk-cds::-webkit-scrollbar { display: none; }
+.sk-cds button, .sk-pk button { flex: none; display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--accent-soft); color: #1b3d35; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.sk-cds button::after, .sk-pk button::after { content: "×"; margin-left: 5px; font-size: 12px; color: var(--accent); }
+.sk-cl { flex: none; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+/* 下から出る絞り込みの画面（用語の説明と同じ出方・閉じ方） */
+.sheet.sk .yg-sheet { height: 82vh; height: 82dvh; max-height: none; touch-action: manipulation; }
+.sk-hd { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 2px 8px 6px; border-bottom: 1px solid var(--line); }
+.sk-hd b { font-size: 16px; }
+.sk-hd button { background: none; border: 0; font: inherit; font-size: 14px; color: var(--accent); cursor: pointer; min-height: 40px; }
+.sk-hd .sk-l { justify-self: start; padding: 0 8px; }
+.sk-hd .sk-x { justify-self: end; width: 44px; font-size: 24px; color: var(--muted); }
+.sheet.sk .yg-body { flex: 1; padding: 0 0 8px; }
+.sk-row { display: flex; align-items: center; width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line); background: #fff; font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+.sk-row .v { margin-left: auto; color: var(--accent); font-size: 13px; }
+.sk-row .gt { margin-left: 8px; color: #b3bcc3; }
+.sk-pk { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; border-bottom: 1px solid var(--line); }
+.sk-row:has(+ .sk-pk) { border-bottom: 0; }
+.sk-grp { padding: 12px 16px 4px; font-size: 13px; color: var(--muted); }
+.sk-chs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 12px; border-bottom: 1px solid var(--line); }
+.sk-chs button { padding: 8px 12px; border: 1px solid #c9d0d5; border-radius: 999px; background: #fff; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.sk-chs button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.sk-chs button.z { color: #b3bcc3; border-color: var(--line); }
+.sk-sr { padding: 8px 14px; position: sticky; top: 0; z-index: 2; background: #fff; }
+.sk-sr input { width: 100%; height: 40px; line-height: 1.4; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; background: #f6f7f8; }
+.sk-it { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border: 0; border-bottom: 1px solid #eef0f2; background: #fff; font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+.sk-it .nm { min-width: 0; }
+.sk-it .c { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.sk-it .bx { width: 20px; height: 20px; flex: none; border: 1.5px solid #b3bcc3; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: #fff; }
+.sk-it .bx.on { background: var(--accent); border-color: var(--accent); }
+.sk-none { padding: 8px 16px; }
+.sk-ft { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.sk-ft button { width: 100%; padding: 13px 8px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.sk-ft button:disabled { background: #b9c2c8; }
+.sk-ft button.long { font-size: 14px; }
+/* 答弁者の一覧の局の見出し（2026-12-19 本人が件数順を選んだ） */
+/* 局の見出し。押せないので、ボタンに見えない小さな灰色の字にする（2026-12-19 本人） */
+.sk-kg { position: sticky; top: 56px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 10px 16px 4px; background: #fff; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--muted); }
+.sk-kg .n { font-weight: 400; color: var(--muted); font-size: 12px; }
+.search.big .sk-btn { padding: 0; }   /* ホームの窓のしるし（2026-12-19）：.search.big button の余白を当てない */
+
+/* お知らせ（2026-12-21 本人が案A。紺は札だけ・帯の色なし。見本 site/mihon/oshirase2.html） */
+.osh { display: flex; align-items: center; height: 34px; margin: 6px 0 0; padding: 0 0 0 2px; font-size: 13px; white-space: nowrap; overflow: hidden; }
+.osh a { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--ink); text-decoration: none; height: 100%; }
+.osh-f { flex: none; font-size: 11px; font-weight: 700; color: #fff; background: var(--navy); border-radius: 5px; padding: 1px 6px; }
+.osh-d { flex: none; font-size: 12px; color: #4d6273; }
+.osh-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.osh-go { flex: none; color: #4d6273; font-size: 16px; padding-right: 4px; }
+.osh-x { flex: none; border: 0; border-left: 1px solid #d5dee5; background: none; color: #4d6273; font-size: 15px; width: 36px; height: 24px; padding: 0; cursor: pointer; }
+.osh + .cal-line { margin-top: 8px; }
+.osh-h { font-size: 14px; margin: 16px 0 4px; }
+.osh-c { padding: 10px 12px; margin: 6px 0; }
+.osh-c .tag { margin-right: 6px; }
+.osh-c .tag.sokuho { margin-left: 0; }
+.osh-l1 { display: block; margin-top: 4px; font-weight: 700; }
+.osh-l2 { display: block; font-size: 12px; color: #4d6273; margin-top: 2px; }
+.osh-note { font-size: 12px; color: #4d6273; margin: 10px 0 0; }
+details.month.nosum { margin-top: 18px; border-top: 1px solid var(--line); }   /* 要約のない速報の答弁（2026-12-21） */
+/* 項目1つだけの画面（2026-12-23） */
+.tp1-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 4px 0; font-size: 15px; }
+.tp1-who a { color: var(--navy); font-weight: 700; }
+.tp1-who b { color: var(--accent); }
+.tp1-who .ya { color: var(--muted); }
+.tp1-nav { display: flex; gap: 8px; margin-top: 12px; }
+.tp1-nav > * { flex: 1; min-width: 0; }
+.tp1-nav a { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; text-decoration: none; color: var(--accent); font-size: 13px; }
+.tp1-nav a span { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.tp1-nav .nx { text-align: right; }
+.tp1-all { display: block; text-align: center; padding: 14px 0 0; font-size: 15px; }
+/* 議会タブ：日付順の予定表（2026-12-23 本人が見本 site/mihon/gikai-miyasuku.html の案B） */
+.kchips { flex-wrap: nowrap; overflow-x: auto; margin-right: -14px; padding-right: 14px; scrollbar-width: none; }
+.kchips::-webkit-scrollbar { display: none; }
+.kchips > * { flex: none; white-space: nowrap; }
+details.mday > summary { padding: 13px 2px; }
+details.mday > summary .mh { flex-direction: row; align-items: baseline; gap: 10px; }
+details.mday > summary .mh b { flex: none; }
+details.mday > summary .msub { display: block; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+details.mday > summary .mst { display: none; font-size: 13px; font-weight: 400; color: var(--muted); }
+details.mday > summary::after { content: ""; width: 9px; height: 9px; padding: 0; margin: 0 6px 5px; background: none; border: solid var(--muted); border-width: 0 2px 2px 0; border-radius: 0; transform: rotate(45deg); }
+details.mday[open] > summary::after { transform: translateY(5px) rotate(225deg); }
+details.mday[open] > summary { padding-bottom: 6px; }
+details.mday[open] > summary .mh b { font-size: 20px; }
+details.mday[open] > summary .msub { display: none; }
+details.mday[open] > summary .mst { display: inline; }
+details.mday[open] { padding-bottom: 16px; }
+.dlist { background: var(--card); border-radius: var(--radius); padding: 0 12px; }
+.dday { display: flex; gap: 12px; }
+.dday + .dday { border-top: 1px solid var(--line); }
+.dday .dd { flex: none; width: 32px; text-align: center; line-height: 1.15; padding: 11px 0 9px; color: var(--navy); }
+.dday .dd b { display: block; font-size: 21px; }
+.dday .dd small { font-size: 12px; color: var(--muted); }
+.drows { flex: 1; min-width: 0; }
+.drow { display: flex; align-items: center; gap: 10px; padding: 11px 0; min-height: 56px; color: var(--ink); line-height: 1.5; }
+.drow + .drow { padding-top: 5px; min-height: 48px; }
+a.drow:active { background: #f0f3f4; }
+.drow .dmid { flex: 1; min-width: 0; }
+.drow .dttl { display: block; font-weight: 700; }
+.drow .dwhat { margin-left: .8em; }
+.drow small { display: block; font-size: 13px; color: var(--muted); }
+.drow .nb { white-space: nowrap; }
+.drow .go { color: var(--muted); font-size: 18px; }
+.drow .dsoku { display: inline-block; font-size: 11px; font-weight: 400; color: #7a5200; border: 1px solid #dcb965; border-radius: 4px; padding: 0 5px; margin-left: 8px; vertical-align: 2px; line-height: 1.5; white-space: nowrap; }
+.drow .dnames { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; color: var(--muted); }
+.drow .dnames a { padding: 5px 0; }
+.drow .dnames i { font-style: normal; font-size: 12px; margin-left: 4px; }
